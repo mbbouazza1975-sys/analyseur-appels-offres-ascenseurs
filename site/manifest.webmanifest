@@ -1,0 +1,29 @@
+{
+  "name": "Analyseur d'appels d'offres ascenseurs",
+  "short_name": "Analyseur AO",
+  "lang": "fr",
+  "description": "Analyse hors ligne, par règles et sans IA, des appels d'offres ascenseurs (modernisation, remplacement, contrat de maintenance).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffe3dc",
+  "theme_color": "#990f3d",
+  "icons": [
+    {
+      "src": "icones/icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icones/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icones/icone-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

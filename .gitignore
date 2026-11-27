@@ -1,0 +1,17 @@
+# Documents réels et notes personnelles : JAMAIS publiés
+exemples/
+tests/test_exemple_*.py
+PASSATION.md
+rapports/
+erreurs.log
+
+# Fichiers générés
+dist/
+build/
+*.spec
+web/index.html
+demo (fictif)/
+tessdata/
+__pycache__/
+*.pyc
+.pytest_cache/

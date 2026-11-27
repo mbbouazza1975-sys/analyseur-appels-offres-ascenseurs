@@ -1,0 +1,28 @@
+ANALYSEUR D'APPELS D'OFFRES ASCENSEURS — MODE D'EMPLOI (version Windows)
+=========================================================================
+Logiciel 100 % hors ligne, sans IA : aucun document ne quitte l'ordinateur.
+
+LANCER
+  Extraire le ZIP (clic droit > Extraire tout), puis double-cliquer sur AnalyseurAO.exe.
+  Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires > Exécuter quand même.
+  Pour un raccourci : clic droit sur AnalyseurAO.exe > Envoyer vers > Bureau.
+
+UTILISER
+  1. Glisser-déposer les documents (ou un dossier complet) dans le cadre de gauche.
+     Formats : PDF (y compris scannés, grâce à l'OCR), Word (.doc et .docx), Excel (.xlsx), texte, images.
+  2. Cliquer sur « ANALYSER L'APPEL D'OFFRES ».
+  3. Lire le bandeau d'ALERTES (visite obligatoire, date limite J-x, clauses éliminatoires,
+     contradictions, pages non lues…), puis les onglets.
+  4. Double-clic sur une ligne = ouvre la page du document avec le passage surligné.
+  5. « Ma note » (dernière colonne) : vos remarques, reprises dans l'export.
+  6. « Exporter le rapport Excel » et « Copier l'e-mail des questions » (à coller dans Outlook).
+
+STATUTS
+  TROUVÉ        = formulation explicite dans le document (toujours vérifier l'extrait).
+  À CONFIRMER   = ambigu, négation, plusieurs valeurs, contexte incertain → lire l'extrait.
+  NON TROUVÉ    = absent des documents fournis → souvent une question à poser.
+
+LIMITES (importantes)
+  - Analyse par règles : le programme ne « comprend » pas les phrases ; il repère et classe.
+    La validation par l'ingénieur reste indispensable.
+  - Mots-clés et synonymes : regles.yaml (à côté de l'exe), modifiable avec le Bloc-notes.

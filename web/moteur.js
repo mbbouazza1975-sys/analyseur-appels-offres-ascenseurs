@@ -1,0 +1,748 @@
+/* Tender Analyzer — moteur d'analyse PAR RÈGLES (portage JS de tender_analyzer/moteur.py).
+   Aucune IA, aucun envoi réseau : tout se passe dans le navigateur. */
+"use strict";
+const TROUVE = "TROUVÉ", A_CONFIRMER = "À CONFIRMER", NON_TROUVE = "NON TROUVÉ";
+const NON_PRECISE = "NON PRÉCISÉ DANS LES DOCUMENTS";
+const NIVEAUX = ["CRITIQUE", "ÉLEVÉ", "MOYEN", "FAIBLE", "INFO"];
+const CATEGORIES = ["Administratif & dates", "Visite", "Contacts", "Éliminatoire & documents", "Maintenance",
+  "Pénalités", "Clauses financières", "Technique & travaux", "Contradictions", "Inventaire"];
+
+/* ------------------------------------------------------------ texte */
+function norm(s) { // minuscules, sans accents, MÊME LONGUEUR que l'original
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    const d = c.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    let x = (d ? d[0] : c).toLowerCase();
+    if (x.length !== 1) x = c;
+    out += x === "\u2019" || x === "\u2018" ? "'" : x;
+  }
+  return out;
+}
+const esc = s => s.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&");
+class MC {
+  constructor(mots) {
+    const ms = [...new Set((mots || []).map(m => norm(String(m)).trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
+    this.re = ms.length ? new RegExp("(?<![a-z0-9])(?:" + ms.map(esc).join("|") + ")(?:e?s|e|x)?(?![a-z0-9])", "g") : null;
+  }
+  cherche(n) { if (!this.re) return false; this.re.lastIndex = 0; return this.re.test(n); }
+  trouve(n) { return this.re ? [...n.matchAll(this.re)] : []; }
+  premier(n) { if (!this.re) return ""; this.re.lastIndex = 0; const m = this.re.exec(n); return m ? m[0] : ""; }
+}
+
+const ABREV = /(?:\b(?:M|Mr|Mme|Mlle|Dhr|Mevr|art|Art|p|n°|tél|Tél|tel|Tel|cf|ex|min|max|Min|Max|MIN|MAX|env|Env|réf|Réf|Ir|Ing|St|av|bd|nr|Nr|blz|vb|bijv|resp|jan|fév|févr|janv|sept|oct|nov|déc|al|ch|chap)\.)$/;
+const RE_TOC = /\.{5,}|…{2,}|(?:\. ){4,}|_{6,}|^(?:[IVX]+|\d+)(?:\.\d+)*\.?\s+[^.;:|]{3,90}?\s+\d{1,3}$|^(?:annexe|bijlage)\s+\w{1,4}\s*:.{3,80}\s\d{1,3}$/i;
+const RE_REF_LEGALE = /(?:loi|arrete royal|a\.r\.|ar|decret|ordonnance|code|directive|wet|kb|k\.b\.|koninklijk besluit|besluit)\s+(?:du|van)\s*$/;
+const RE_TITRE_SECTION = /^[^.;:!?]{2,60}$/;
+function decouperPhrases(texte) {
+  texte = texte.replace(/\r/g, "").replace(/[\u00a0\u202f]/g, " ");
+  const phrases = [];
+  for (let bloc of texte.split(/\n\s*\n/)) {
+    bloc = bloc.replace(/(\w)-\n(?=[a-zà-ÿ])/g, "$1");
+    const lignes = bloc.split("\n").map(l => l.trim()).filter(Boolean);
+    if (!lignes.length) continue;
+    const joint = lignes.join(" ").replace(/\s+/g, " ").trim();
+    const parts = joint.split(/(?<=[.;!?])\s+(?=[A-ZÀ-Ý0-9«"(•\-–])/);
+    const fusion = [];
+    for (const p of parts) { if (fusion.length && ABREV.test(fusion[fusion.length - 1])) fusion[fusion.length - 1] += " " + p; else fusion.push(p); }
+    if (fusion.some(p => p.length > 600) && lignes.length > 1) phrases.push(...lignes); else phrases.push(...fusion);
+  }
+  return phrases.map(p => p.trim()).filter(Boolean);
+}
+
+/* ------------------------------------------------------------ motifs */
+const MOIS = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10,
+  novembre: 11, decembre: 12, januari: 1, februari: 2, maart: 3, april: 4, mei: 5, juni: 6, juli: 7, augustus: 8, oktober: 10,
+  january: 1, february: 2, march: 3, june: 6, july: 7, august: 8, october: 10 };
+const RE_DATE_NUM = /(?<![\d.,\/])([0-3]?\d)\s?([\/.\-])\s?([01]?\d)\s?\2\s?(\d{4}|\d{2})(?!\d|\/|[.,]\d)/g;
+const RE_DATE_TXT = new RegExp("(?<![a-z0-9])(1er|[0-3]?\\d)\\s+(" + Object.keys(MOIS).sort((a, b) => b.length - a.length).join("|") + ")\\.?\\s+(\\d{4})(?!\\d)", "g");
+const RE_HEURE = /(?<![\d\/.,])([01]?\d|2[0-3])\s*(?:h|u|:|heures?|uur)\s*([0-5]\d)?(?![\d\/])/;
+const NOMBRES = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12,
+  quinze: 15, vingt: 20, trente: 30, quarante: 40, "quarante-cinq": 45, soixante: 60, nonante: 90, cent: 100, een: 1, twee: 2, drie: 3,
+  vier: 4, vijf: 5, zes: 6, zeven: 7, acht: 8, negen: 9, tien: 10, twaalf: 12, vijftien: 15, twintig: 20, dertig: 30, zestig: 60 };
+const NUM = "(\\d{1,4}(?:[.,]\\d+)?|" + Object.keys(NOMBRES).sort((a, b) => b.length - a.length).map(esc).join("|") + ")";
+const UNITES = { jours: "jours", jour: "jours", j: "jours", jc: "jours calendrier", jo: "jours ouvrables", dagen: "jours", dag: "jours",
+  werkdagen: "jours ouvrables", kalenderdagen: "jours calendrier", mois: "mois", maanden: "mois", maand: "mois", ans: "ans", an: "ans",
+  annees: "ans", annee: "ans", jaar: "ans", jaren: "ans", semaines: "semaines", semaine: "semaines", weken: "semaines", week: "semaines",
+  heures: "heures", heure: "heures", h: "heures", uren: "heures", uur: "heures", u: "heures", minutes: "minutes", minute: "minutes",
+  min: "minutes", minuten: "minutes" };
+const RE_DUREE = new RegExp("(?<![a-z0-9,.])" + NUM + "\\s*(?:\\(\\s*\\d+\\s*\\)\\s*)?(" + Object.keys(UNITES).sort((a, b) => b.length - a.length).join("|")
+  + ")(?![a-z0-9])(?!\\s*\\/\\s*\\d)(\\s+(?:ouvrables?|ouvres?|de calendrier|calendrier|calendaires?|consecutifs?|werkdagen))?", "g");
+const RE_MONTANT = /(?:€|EUR(?:OS?)?)\s*\d{1,3}(?:[ .]\d{3})*(?:,\d{1,2})?(?:\s*(?:HTVA|TVAC|hors TVA))?|\d{1,3}(?:[ .]\d{3})*(?:,\d{1,2})?\s*(?:€|EUR(?:OS?)?\b|euros?\b)(?:\s*(?:HTVA|TVAC|hors TVA))?|\d+(?:,\d+)?\s*%|\d+(?:,\d+)?\s*(?:pour mille|‰|o\/oo)/gi;
+const RE_UNITE_PEN = /par (?:jour|heure|semaine|mois|infraction|manquement|occurrence|intervention|ascenseur|appareil|cas|retard|panne|visite)[a-z' ]{0,30}|per (?:dag|uur|week|maand|inbreuk|geval|lift)[a-z ]{0,20}|journaliere?s?|dagelijks/;
+const RE_NEG = /(?:\bne\b|\bn')[^.;]{0,40}?\b(?:pas|jamais|aucun|aucune|nullement|plus)\b|\bsauf\b|\bexcepte\b|a l'exception|\bhormis\b|\bniet\b|\bgeen\b|\bbehalve\b|uitgezonderd|\bnon\b/;
+const RE_EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const RE_TEL = /(?<!\d)(?:\+32|0032)\s?\(?0?\)?\s?\d{1,3}(?:[\s.\/-]?\d{2,3}){2,4}(?!\d)|(?<![\d\/.,])0\d{1,3}(?:[\s.\/-]?\d{2,3}){2,4}(?!\d|\/\d|[.,]\d)/g;
+const TITRES = "(?:M\\.|Mr\\.?|Mme\\.?|Mlle\\.?|Monsieur|Madame|Dhr\\.?|Mevr\\.?|De heer|Mevrouw|Ir\\.?|Ing\\.?)";
+const MOT_NOM = "(?:[A-ZÀ-Ý][\\p{L}'-]+|[A-ZÀ-Ý]\\.)";
+const RE_NOM = new RegExp("\\b" + TITRES + "\\s+(" + MOT_NOM + "(?:\\s+(?:" + MOT_NOM + "|de|van|der|den|le|la|De|Van)){0,3})", "gu");
+const RE_NOM2_LBL = /(?:personne de contact|contactpersoon|fonctionnaire dirigeant|leidend ambtenaar|responsable du dossier|gestionnaire du dossier|dossierbeheerder|contact|\bnom)\s*:\s*/g;
+const RE_NOM2_VAL = new RegExp("(?:" + TITRES + "\\s+)?([A-ZÀ-Ý][\\p{L}'-]+(?:\\s+[A-ZÀ-Ý][\\p{L}'-]+){1,3})", "uy");
+const RE_LIGNE_CONTACT = /^\s*(?:t[ée]l[ée]phone|t[ée]l\.?|e-?mail|courriel|gsm|fax|mobile|portable|telefoon|gsm-nummer)\s*:/i;
+const RE_REF_LBL = /(?:reference(?:\s+du\s+(?:marche|dossier))?|ref\.|n°\s*(?:du\s+)?(?:marche|dossier)|cahier\s+(?:special\s+)?des\s+charges\s+n°|csc\s*n°|bestek\s*(?:nr\.?|n°|nummer)|kenmerk|dossiernummer|dossier(?=\s*:)|marche\s+public\s+susmentionne\s*\()\s*:?\s*/g;
+const RE_REF_VAL = /([A-Z0-9][A-Za-z0-9\/._-]{2,40})/y;
+const RE_OBJET_LBL = /(?:objet\s+du\s+marche|objet\s+de\s+l'offre|objet|voorwerp\s+van\s+de\s+opdracht|betreft|concerne)\s*:\s*/g;
+const RE_PA_LBL = /(?:pouvoir\s+adjudicateur|maitre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|opdrachtgever|bouwheer)\s*:\s*/g;
+const RE_SYNDIC_LBL = /(?:syndic|gestionnaire\s+de\s+l'immeuble|syndicus)\s*:\s*/g;
+const LABELS_SEULS = { id_objet: /^\s*(?:objet\s+du\s+marche|objet|voorwerp\s+van\s+de\s+opdracht)\s*:\s*$/,
+  id_pa: /^\s*(?:pouvoir\s+adjudicateur|maitre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|opdrachtgever|bouwheer)\s*:\s*$/,
+  id_syndic: /^\s*(?:syndic|syndicus|gestionnaire\s+de\s+l'immeuble)\s*:\s*$/ };
+const RE_ADRESSE = /(?:rue|avenue|av\.|chaussee|boulevard|bd|place|square|dreve|clos|allee|chemin|quai|straat|laan|lei|steenweg|plein|dreef)\b[^,\n|]{2,60},?\s*(?:n°\s*)?\d*\s*\w?\s*[,\-–]?\s*(?<!\d)[1-9]\d{3}\s+[a-z][a-z\-' ]{2,30}/g;
+const RE_NB_ASC = /(?<![a-z0-9])(\d{1,3}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|twee|drie|vier|vijf|zes|zeven|acht|negen|tien)\s+(?:[a-z\-']+\s+){0,2}?(ascenseurs|liften|elevateurs|monte-charges|appareils elevateurs|installations d'ascenseurs)(?![a-z])/g;
+const RE_NORME = /\b(?:NBN\s*)?EN\s?81[-‐ ]?\d{1,3}(?:[-:+]\d+)*(?::\d{4})?|\bNBN\s?[A-Z]?\s?\d{2,5}(?:[-:]\d+)*|\b(?:A\.R\.|AR|arr[êe]t[ée] royal|K\.B\.|KB|koninklijk besluit)\s+du\s+\d{1,2}(?:er)?\s+\S+\s+\d{4}|\b(?:K\.B\.|KB|koninklijk besluit)\s+van\s+\d{1,2}\s+\S+\s+\d{4}|\b(?:directive|richtlijn)\s+20\d\d\/\d+\/(?:UE|CE|EU|EG)/gi;
+const RE_ANNEXE = /\b([Aa]nnexe|ANNEXE|[Bb]ijlage|BIJLAGE)\s+(?:n°\s*|nr\.?\s*)?([A-Z]|\d{1,2}|[IVX]{1,4})\b/g;
+const FREQ_ADJ = [["hebdomadaires?|wekelijks|chaque semaine|par semaine", 52], ["mensuel(?:le)?s?|maandelijks|chaque mois|par mois|elke maand|per maand", 12],
+  ["bimestriel(?:le)?s?|tous les deux mois", 6], ["trimestriel(?:le)?s?|driemaandelijks|par trimestre|per kwartaal|chaque trimestre", 4],
+  ["quadrimestriel(?:le)?s?", 3], ["semestriel(?:le)?s?|halfjaarlijks|par semestre|chaque semestre", 2],
+  ["annuel(?:le)?s?|jaarlijks|une fois par an|chaque annee|une fois l'an", 1]];
+const RE_FREQ_NUM = new RegExp(NUM + "\\s+(?:visites?|passages?|entretiens?|interventions?\\s+preventives?|controles?|bezoeken|onderhoudsbezoeken|onderhoudsbeurten|beurten|inspections?)(?:\\s+(?:d'entretien|de maintenance|preventifs?|preventives?|periodiques?|obligatoires?|minimum|au minimum))?\\s+(?:par|per|\\/)\\s*(an|annee|jaar|mois|maand|trimestre|semestre|kwartaal)(?![a-z])", "g");
+const RE_FREQ_X = /(?<![\d,.])(\d{1,2})\s*(?:x|fois)\s*(?:\/|par|per)\s*(an|annee|jaar|mois|maand|trimestre|semestre)(?![a-z])/g;
+const RE_FREQ_TOUS = new RegExp("(?:tous les|toutes les|om de|elke)\\s+" + NUM + "\\s+(mois|semaines|maanden|weken|jaar|ans)(?![a-z])", "g");
+const RE_ARTICLES = /articles?\s+\d+(?:\/\d+)?(?:\s*(?:,|a|à|et|tot|en)\s*\d+(?:\/\d+)?)*/;
+const RE_POINTS = /^\s*(?:\d+[.)]\s*)?(.{4,120}?)\s*\(\s*(\d{1,3})\s*(?:points?|pts|%)\s*\)/;
+const RE_APPAREIL = /(\d{1,3}[.,]\d{3}|\d{2,5})\s*kg|(\d{1,2})\s*(?:pers\b|personnes)|(\d[.,]\d{1,2})\s*m\/s|(\d{1,2})\s*(?:acces|niveaux|arrets|stops|toegangen)|\b(19[5-9]\d|20[0-4]\d)\b|\bn°\s*([a-z]{0,3}\s?\d{3,7})/g;
+const FACTEUR = { an: 1, annee: 1, jaar: 1, mois: 12, maand: 12, trimestre: 4, kwartaal: 4, semestre: 2 };
+const CTX_FREQ = /visite|entretien|maintenance|passage|onderhoud|controle|nazicht|inspection|graissage|nettoyage/;
+const AVANT_FREQ_EXCLU = /(?:prix|montant|forfait|redevance|rapport|facture|facturation|paiement|cout|budget|factuur|prijs|indexation|revision|abonnement|tableau|releve)\s*(?:\w+\s*){0,2}$/;
+
+const valeurNombre = s => { s = s.trim(); if (s in NOMBRES) return NOMBRES[s]; const v = parseFloat(s.replace(",", ".")); return isNaN(v) ? null : v; };
+const fmtNb = x => Number.isInteger(x) ? String(x) : x.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+const pad = n => String(n).padStart(2, "0");
+function trouverNoms(texte) {
+  const noms = [...texte.matchAll(RE_NOM)].map(m => m[1]);
+  const n = norm(texte);
+  for (const m of n.matchAll(RE_NOM2_LBL)) { RE_NOM2_VAL.lastIndex = m.index + m[0].length; const v = RE_NOM2_VAL.exec(texte); if (v) noms.push(v[1]); }
+  return [...new Set(noms.map(x => x.trim()))];
+}
+
+/* ------------------------------------------------------------ règles */
+class Regles {
+  constructor(b) {
+    const m = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, new MC(v)]));
+    this.dates = Object.fromEntries(Object.entries(b.dates).map(([k, v]) => [k, [v, new MC(v.mots)]]));
+    this.durees = Object.fromEntries(Object.entries(b.durees).map(([k, v]) => [k, [v, new MC(v.mots)]]));
+    const v = b.visite;
+    Object.assign(this, { visite: new MC(v.mots), visiteExclure: new MC(v.exclure), visiteFac: new MC(v.facultative), visiteObl: new MC(v.obligatoire),
+      visiteRec: new MC(v.recommandee), visiteAtt: new MC(v.attestation), visiteIns: new MC(v.inscription) });
+    this.roles = m(b.contacts_roles);
+    this.eliminatoire = new MC(b.eliminatoire); this.joindre = new MC(b.documents_joindre); this.depot = m(b.depot);
+    this.depotInterdit = new MC(b.depot_interdit);
+    const p = b.penalites;
+    Object.assign(this, { pen: new MC(p.mots), penNeg: new MC(p.negation), penPlafond: new MC(p.plafond), penGrave: new MC(p.grave),
+      penMotifs: m(p.motifs), penSanctions: new MC(p.sanctions), penSanctionsApp: new MC(p.sanctions_application) });
+    const t = b.maintenance;
+    Object.assign(this, { mntCtx: new MC(t.contexte), mntTypes: m(t.types_contrat), mntPerm: new MC(t.permanence), mntInclus: new MC(t.inclus),
+      mntExclus: new MC(t.exclus), mntReprise: new MC(t.reprise), mntRapports: new MC(t.rapports), mntControles: new MC(t.controles),
+      mntListe: new MC(t.liste_incluse), mntCaches: new MC(t.couts_caches), mntHoraires: new MC(t.contraintes_horaires),
+      mntRupture: new MC(t.rupture), mntExcluApp: new MC(t.appareil_exclu) });
+    this.financier = m(b.financier); this.procedures = new MC(b.procedures); this.criteres = new MC(b.criteres);
+    this.prixMode = new MC(b.prix_mode); this.variantesInterdites = new MC(b.variantes_interdites);
+    this.composants = m(b.composants); this.actions = m(b.actions);
+    this.obligation = new MC(b.obligation); this.option = new MC(b.option); this.equivalent = new MC(b.equivalent);
+    this.reMarques = new RegExp("\\b(" + b.marques.slice().sort((a, c) => c.length - a.length).map(esc).join("|") + ")\\b", "gi");
+  }
+}
+
+function plusProche(n, debut, fin, dico, portee = 160) {
+  let meilleur = null, dmin = null;
+  for (const [cle, [, mc]] of Object.entries(dico)) for (const m of mc.trouve(n)) {
+    const s = m.index, e = m.index + m[0].length;
+    const d = e <= debut ? debut - e : s >= fin ? (s - fin) * 1.6 : 0;
+    if (d <= portee && (dmin === null || d < dmin)) { meilleur = cle; dmin = d; }
+  }
+  return meilleur;
+}
+const source = r => r && r.fichier ? `${r.fichier}, ${r.localisation}` : "";
+
+/* ------------------------------------------------------------ analyseur */
+class Analyseur {
+  constructor(regles, aujourdHui) { this.r = regles; this.today = aujourdHui || new Date(); this.res = []; }
+
+  ajouter(ph, categorie, element, valeur, statut, niveau = "INFO", remarque = "", surligner = "", cle = "", donnee = "") {
+    const r = { categorie, element, valeur, statut, niveau, remarque, cle, donnee, extrait: "", fichier: "", page: 0, localisation: "",
+      surligner: "", note: "", estPdf: false, ordre: -1 };
+    if (ph) Object.assign(r, { extrait: extraitDe(ph), fichier: ph.page.fichier, page: ph.page.numero, localisation: ph.page.label,
+      estPdf: ph.page.estPdf, surligner: surligner || ph.texte.slice(0, 80), ordre: ph.i });
+    this.res.push(r); return r;
+  }
+
+  analyser(documents) {
+    this.res = [];
+    const an = { documents, resultats: [], questions: [], alertes: [], synthese: [], maintenancePresente: false, nbPhrases: 0,
+      dateAnalyse: new Date().toLocaleString("fr-BE") };
+    const vus = {};
+    for (const d of documents) { if (d.hash && vus[d.hash]) d.doublonDe = vus[d.hash]; else if (d.hash) vus[d.hash] = d.nom; }
+    const phrases = [];
+    for (const d of documents) {
+      if (d.doublonDe) continue;
+      for (const p of d.pages) {
+        if (!pageAnalysee(p)) continue;
+        const t = decouperPhrases(p.texte);
+        t.forEach((x, i) => phrases.push({ texte: x, n: norm(x), page: p, avant: i ? t[i - 1] : "", apres: i + 1 < t.length ? t[i + 1] : "" }));
+      }
+    }
+    phrases.forEach((ph, k) => {
+      ph.i = k; ph.ctx = phrases.slice(Math.max(0, k - 3), k).map(x => x.texte).join(" ");
+      ph.prec = phrases.slice(Math.max(0, k - 5), k).map(x => x.texte).reverse();
+      if (!ph.avant && k) ph.avant = phrases[k - 1].texte;
+    });
+    an.nbPhrases = phrases.length;
+    an.maintenancePresente = phrases.filter(ph => this.r.mntCtx.cherche(ph.n)).length >= 3;
+    this.listeIncluse = 0;
+    this.procedureNegociee = phrases.some(ph => ph.n.includes("negociee"));
+    for (const ph of phrases) {
+      if (RE_TOC.test(ph.texte)) continue;
+      this.dDates(ph); this.dDurees(ph); this.dVisite(ph); this.dContacts(ph); this.dEliminatoire(ph); this.dDepot(ph);
+      this.dPenalites(ph); this.dMaintenance(ph); this.dFinancier(ph); this.dIdentification(ph); this.dTechnique(ph); this.dDivers(ph);
+    }
+    this.syntheseVisite(); this.inventaire(documents, phrases); this.fusionnerContacts(); this.dedoublonner(); this.contradictions();
+    an.resultats = this.res;
+    an.synthese = this.construireSynthese(an); an.questions = this.construireQuestions(an); an.alertes = this.construireAlertes(an);
+    const ordre = Object.fromEntries(CATEGORIES.map((c, i) => [c, i]));
+    an.resultats.sort((a, b) => (ordre[a.categorie] ?? 99) - (ordre[b.categorie] ?? 99) || NIVEAUX.indexOf(a.niveau) - NIVEAUX.indexOf(b.niveau));
+    return an;
+  }
+
+  dDates(ph) {
+    const tr = [];
+    for (const m of ph.n.matchAll(RE_DATE_NUM)) { let a = +m[4]; if (a < 100) a += 2000; tr.push([m, +m[1], +m[3], a]); }
+    for (const m of ph.n.matchAll(RE_DATE_TXT)) tr.push([m, m[1] === "1er" ? 1 : +m[1], MOIS[m[2]], +m[3]]);
+    for (const [m, j, mo, a] of tr) {
+      const d = new Date(a, mo - 1, j);
+      if (d.getMonth() !== mo - 1 || d.getDate() !== j || a < 2000 || a > 2100) continue;
+      if (RE_REF_LEGALE.test(ph.n.slice(Math.max(0, m.index - 30), m.index))) continue; // « loi du 17 juin 2016 »
+      const fin = m.index + m[0].length;
+      const h = RE_HEURE.exec(ph.n.slice(fin, fin + 30));
+      const heure = h && h.index <= 12 ? `${pad(+h[1])}:${h[2] || "00"}` : "";
+      const valeur = `${pad(j)}/${pad(mo)}/${a}` + (heure ? ` à ${heure}` : "");
+      const iso = `${a}-${pad(mo)}-${pad(j)}`;
+      const cle = plusProche(ph.n, m.index, fin, this.r.dates);
+      const orig = ph.texte.slice(m.index, fin);
+      if (cle) { const c = this.r.dates[cle][0]; this.ajouter(ph, c.categorie, c.libelle, valeur, TROUVE, c.niveau, "", orig, "date_" + cle, iso + (heure ? " " + heure : "")); }
+      else this.ajouter(ph, "Administratif & dates", "Autre date (contexte à lire)", valeur, A_CONFIRMER, "INFO", "", orig, "date_autre", iso);
+    }
+  }
+
+  dDurees(ph) {
+    for (const m of ph.n.matchAll(RE_DUREE)) {
+      const nb = valeurNombre(m[1]); if (!nb || nb <= 0) continue;
+      const fin = m.index + m[0].length, unite = UNITES[m[2]];
+      if (unite === "heures" && (m[2] === "h" || m[2] === "u")) {
+        const avant = ph.n.slice(Math.max(0, m.index - 6), m.index), apres = ph.n.slice(fin, fin + 6);
+        if (/^\d/.test(apres) || /-\s*$|\b(?:de|entre)\s+$/.test(avant) || /\d\s*h\s*\d*\s*(?:a|et|-)\s*$/.test(ph.n.slice(Math.max(0, m.index - 12), m.index))
+          || /^\s*(?:-|a\s+\d|et\s+\d)/.test(apres)) continue; // heure d'horloge
+      }
+      const cle = plusProche(ph.n, m.index, fin, this.r.durees, 120); if (!cle) continue;
+      const c = this.r.durees[cle][0], qual = (m[3] || "").trim();
+      const donnee = `${fmtNb(nb)} ${unite}${qual ? " " + qual : ""}`;
+      let statut = TROUVE, rem = "";
+      if (RE_NEG.test(ph.n)) { statut = A_CONFIRMER; rem = "Phrase avec négation / exception : vérifier le sens."; }
+      const orig = ph.texte.slice(m.index, fin);
+      this.ajouter(ph, c.categorie, c.libelle, orig.trim(), statut, c.niveau, rem, orig, "duree_" + cle, donnee);
+    }
+  }
+
+  dVisite(ph) {
+    const r = this.r, nCtx = norm(ph.ctx);
+    if (r.visiteAtt.cherche(ph.n) || (ph.n.includes("attestation") && r.visite.cherche(nCtx))) {
+      const j = r.joindre.cherche(ph.n) || ph.n.includes("offre");
+      if (RE_TITRE_SECTION.test(ph.texte) && !j) return;
+      this.ajouter(ph, "Visite", "Attestation de visite", j ? "À JOINDRE À L'OFFRE" : "mentionnée", j ? TROUVE : A_CONFIRMER, j ? "CRITIQUE" : "ÉLEVÉ", "", "", "visite_attestation");
+    }
+    if (!r.visite.cherche(ph.n)) {
+      if (r.visiteIns.cherche(ph.n) && /visit/.test(ph.n) && r.visite.cherche(nCtx))
+        this.ajouter(ph, "Visite", "Modalités / rendez-vous de visite", "voir extrait", TROUVE, "ÉLEVÉ", "", r.visiteIns.premier(ph.n), "visite_modalites");
+      return;
+    }
+    const nSans = r.visiteExclure.re ? ph.n.replace(r.visiteExclure.re, " ") : ph.n;
+    if (!r.visite.cherche(nSans)) return;
+    if (RE_TITRE_SECTION.test(ph.texte) && !(r.visiteObl.cherche(ph.n) || r.visiteFac.cherche(ph.n))) return;
+    let classe, niveau;
+    if (r.visiteFac.cherche(ph.n)) [classe, niveau] = ["FACULTATIVE", "MOYEN"];
+    else if (r.visiteObl.cherche(ph.n)) [classe, niveau] = ["OBLIGATOIRE", "CRITIQUE"];
+    else if (r.visiteRec.cherche(ph.n)) [classe, niveau] = ["RECOMMANDÉE", "MOYEN"];
+    else [classe, niveau] = ["MENTIONNÉE (caractère non précisé)", "ÉLEVÉ"];
+    let statut = ["OBLIGATOIRE", "FACULTATIVE", "RECOMMANDÉE"].includes(classe) ? TROUVE : A_CONFIRMER;
+    const rem = [];
+    if (classe === "OBLIGATOIRE" && RE_NEG.test(ph.n)) { statut = A_CONFIRMER; rem.push("Négation dans la phrase : vérifier si la visite est vraiment obligatoire."); }
+    if (r.visiteIns.cherche(ph.n)) rem.push("Prise de rendez-vous / inscription mentionnée.");
+    if (r.eliminatoire.cherche(ph.n)) rem.push("Sanction : offre irrégulière / écartée si la visite n'est pas faite.");
+    this.ajouter(ph, "Visite", "Mention de visite des lieux", classe, statut, niveau, rem.join(" "), r.visite.premier(ph.n), "visite_mention", classe);
+  }
+
+  syntheseVisite() {
+    const mentions = this.res.filter(x => x.cle === "visite_mention"), classes = new Set(mentions.map(x => x.donnee));
+    const dates = this.res.filter(x => x.cle === "date_visite");
+    let src = mentions[0] || null, v, st, niv, rem = "";
+    if (classes.has("OBLIGATOIRE") && classes.has("FACULTATIVE")) [v, st, niv, rem] = ["CONTRADICTION : obligatoire ET facultative selon les passages", A_CONFIRMER, "CRITIQUE", "Demander une clarification officielle."];
+    else if (classes.has("OBLIGATOIRE")) { src = mentions.find(x => x.donnee === "OBLIGATOIRE"); [v, st, niv] = ["OBLIGATOIRE", TROUVE, "CRITIQUE"]; }
+    else if (classes.has("FACULTATIVE")) [v, st, niv] = ["FACULTATIVE", TROUVE, "MOYEN"];
+    else if (classes.has("RECOMMANDÉE")) [v, st, niv] = ["RECOMMANDÉE (non obligatoire)", TROUVE, "MOYEN"];
+    else if (mentions.length) [v, st, niv] = ["MENTIONNÉE – obligatoire ou non : NON PRÉCISÉ", A_CONFIRMER, "ÉLEVÉ"];
+    else [v, st, niv] = ["NON MENTIONNÉE dans les documents", NON_TROUVE, "MOYEN"];
+    if (dates.length) rem = (rem + " Dates : " + [...new Set(dates.map(d => d.valeur))].sort().join(", ")).trim();
+    const r = { categorie: "Visite", element: "STATUT DE LA VISITE", valeur: v, statut: st, niveau: niv, remarque: rem, cle: "visite_statut", donnee: v,
+      extrait: "", fichier: "", page: 0, localisation: "", surligner: "", note: "", estPdf: false, ordre: -1 };
+    if (src) Object.assign(r, { extrait: src.extrait, fichier: src.fichier, page: src.page, localisation: src.localisation, estPdf: src.estPdf, surligner: src.surligner });
+    this.res.unshift(r);
+  }
+
+  dContacts(ph) {
+    const emails = (ph.texte.match(RE_EMAIL) || []).map(e => e.replace(/\.$/, ""));
+    const tels = [];
+    for (const m of ph.texte.matchAll(RE_TEL)) {
+      const s = m[0].trim(); let ch = s.replace(/\D/g, "");
+      if (ch.startsWith("0032")) ch = "0" + ch.slice(4); else if (ch.startsWith("32") && s.startsWith("+")) ch = "0" + ch.slice(2);
+      if (!(ch.startsWith("0") && (ch.length === 9 || ch.length === 10))) continue;
+      if (/^0\d{3}\.\d{3}\.\d{3}$/.test(s)) continue;
+      const avant = norm(ph.texte.slice(Math.max(0, m.index - 30), m.index));
+      if (/tva|bce|btw|kbo|entreprise|onderneming|iban|compte|rekening|n°\s*$/.test(avant)) continue;
+      tels.push(s);
+    }
+    if (!emails.length && !tels.length) return;
+    let noms = trouverNoms(ph.texte);
+    const ligne = RE_LIGNE_CONTACT.test(ph.texte);
+    if (!noms.length && ligne) for (const p of ph.prec.slice(0, 3)) { if (p.length > 160) break; noms = trouverNoms(p); if (noms.length) break; }
+    let roles = Object.entries(this.r.roles).filter(([, mc]) => mc.cherche(ph.n)).map(([k]) => k);
+    if (!roles.length) for (const p of ph.prec.slice(0, 5)) { const np = norm(p); roles = Object.entries(this.r.roles).filter(([, mc]) => mc.cherche(np)).map(([k]) => k); if (roles.length) break; }
+    const role = roles.length ? roles.slice(0, 2).join(" / ") : "Contact (rôle non précisé)";
+    const valeur = [noms.join(", ") || "nom NON PRÉCISÉ", tels.join(", "), emails.join(", ")].filter(Boolean).join(" — ");
+    const r = this.ajouter(ph, "Contacts", role, valeur, roles.length ? TROUVE : A_CONFIRMER, /Visite|Questions/.test(role) ? "ÉLEVÉ" : "MOYEN", "",
+      (emails.length ? emails : tels)[0], "contact", [...emails, ...tels].sort().join("|"));
+    r._contact = [noms, tels, emails, roles]; r._ligne = ligne;
+  }
+
+  fusionnerContacts() {
+    const contacts = this.res.filter(r => r.cle === "contact").sort((a, b) => a.ordre - b.ordre), retirer = new Set();
+    let prec = null;
+    for (const r of contacts) {
+      if (prec && r.ordre - prec.ordre > 0 && r.ordre - prec.ordre <= 2 && r.fichier === prec.fichier && r._ligne) {
+        const [n1, t1, e1, ro1] = prec._contact, [n2, t2, e2, ro2] = r._contact;
+        if (!n2.length || !n1.length || n2.join() === n1.join()) {
+          const noms = [...new Set([...n1, ...n2])], tels = [...new Set([...t1, ...t2])], emails = [...new Set([...e1, ...e2])], roles = [...new Set([...ro1, ...ro2])];
+          prec._contact = [noms, tels, emails, roles];
+          prec.valeur = [noms.join(", ") || "nom NON PRÉCISÉ", tels.join(", "), emails.join(", ")].filter(Boolean).join(" — ");
+          if (roles.length) { prec.element = roles.slice(0, 2).join(" / "); prec.statut = TROUVE; }
+          prec.donnee = [...emails, ...tels].sort().join("|"); prec.ordre = r.ordre; retirer.add(r);
+          continue;
+        }
+      }
+      prec = r;
+    }
+    this.res = this.res.filter(r => !retirer.has(r));
+  }
+
+  dEliminatoire(ph) {
+    const mc = this.r.eliminatoire.premier(ph.n);
+    if (mc) this.ajouter(ph, "Éliminatoire & documents", "Clause éliminatoire", `« ${mc} »`, TROUVE, "CRITIQUE", "", mc, "eliminatoire");
+    if (this.r.joindre.cherche(ph.n)) this.ajouter(ph, "Éliminatoire & documents", "Document / pièce à joindre", ph.texte.slice(0, 180), TROUVE, mc ? "ÉLEVÉ" : "MOYEN", "", "", "joindre");
+  }
+
+  dDepot(ph) {
+    if (!/offre|soumission|indiening|offerte|depot|deposer|introdu/.test(ph.n)) return; // « factures par e-mail » ≠ dépôt
+    const interdit = this.r.depotInterdit.cherche(ph.n);
+    for (const [type, mc] of Object.entries(this.r.depot)) {
+      const k = mc.premier(ph.n); if (!k) continue;
+      if (interdit && type !== "Signature électronique") this.ajouter(ph, "Administratif & dates", "Mode de dépôt INTERDIT", type, TROUVE, "ÉLEVÉ", "Formulation négative : ce mode de dépôt n'est pas accepté.", k, "depot_interdit", type);
+      else this.ajouter(ph, "Administratif & dates", "Mode de dépôt de l'offre", type, TROUVE, "ÉLEVÉ", "", k, "depot", type);
+    }
+  }
+
+  dPenalites(ph) {
+    const r = this.r;
+    let mc = r.pen.premier(ph.n);
+    if (!mc) { mc = r.penSanctions.premier(ph.n); if (!mc || !r.penSanctionsApp.cherche(ph.n) || /^\s*\d+\.\s*(?:loi|arrete|reglement)/.test(ph.n)) return; }
+    if (r.penNeg.cherche(ph.n)) { this.ajouter(ph, "Pénalités", "Mention « pas de pénalité »", "Formulation négative", A_CONFIRMER, "FAIBLE", "", mc, "penalite_neg"); return; }
+    let montants = (ph.texte.match(RE_MONTANT) || []).map(x => x.trim());
+    if (!montants.length && ph.texte.length < 50) return;
+    const rem = [], nApres = norm(ph.apres);
+    if (!montants.length && ph.apres && !r.pen.cherche(nApres) && !Object.values(r.financier).some(x => x.cherche(nApres))) {
+      const suite = (ph.apres.match(RE_MONTANT) || []).map(x => x.trim());
+      if (suite.length) { montants = suite; rem.push("Montant lu dans la phrase suivante."); }
+    }
+    const unite = RE_UNITE_PEN.exec(ph.n);
+    const plafond = r.penPlafond.cherche(ph.n) || r.penPlafond.cherche(nApres);
+    const motifs = Object.entries(r.penMotifs).filter(([, x]) => x.cherche(ph.n)).map(([k]) => k);
+    const motif = motifs[0] || "Motif à lire dans l'extrait";
+    let renvoi = "";
+    if (!montants.length) {
+      const a = RE_ARTICLES.exec(ph.n);
+      if (a) { RE_NORME.lastIndex = 0; const loi = RE_NORME.exec(ph.texte);
+        renvoi = "RENVOI : " + ph.texte.slice(a.index, a.index + a[0].length) + (loi ? " de l'" + loi[0] : "");
+        rem.push("Montant non écrit dans le cahier des charges : régime des articles cités (à vérifier dans le texte légal)."); }
+    }
+    const morceaux = [montants.length ? montants.join(" ; ") : (renvoi || "MONTANT NON PRÉCISÉ")];
+    if (unite) morceaux.push(ph.texte.slice(unite.index, unite.index + unite[0].length).trim());
+    morceaux.push("plafond : " + (plafond ? "OUI (voir extrait)" : "NON TROUVÉ"));
+    let niveau;
+    if (r.penGrave.cherche(ph.n)) { niveau = "CRITIQUE"; rem.push("Peut mener à résiliation / mesures d'office."); }
+    else if (montants.length && !plafond) niveau = "ÉLEVÉ";
+    else if (!montants.length) { niveau = "ÉLEVÉ"; if (!renvoi) rem.push("Pénalité citée sans montant dans la phrase : chercher l'article de référence (ex. CGE)."); }
+    else niveau = "MOYEN";
+    if (motifs.length > 1) rem.push("Autres motifs possibles : " + motifs.slice(1).join(", "));
+    this.ajouter(ph, "Pénalités", motif, morceaux.join(" | "), montants.length ? TROUVE : A_CONFIRMER, niveau, rem.join(" "),
+      montants.length && ph.texte.includes(montants[0]) ? montants[0] : mc, "penalite", plafond ? "plafond" : "sans_plafond");
+  }
+
+  dMaintenance(ph) {
+    const r = this.r, n = ph.n;
+    const ctx = r.mntCtx.cherche(n) || r.mntCtx.cherche(norm(ph.avant.slice(-120)));
+    if (ctx && !r.visite.cherche(n)) {
+      const vus = new Set();
+      for (const m of n.matchAll(RE_FREQ_NUM)) { const nb = valeurNombre(m[1]); if (nb) { const an = nb * FACTEUR[m[2]]; vus.add(an); this._freq(ph, an, ph.texte.slice(m.index, m.index + m[0].length), TROUVE); } }
+      for (const m of n.matchAll(RE_FREQ_X)) { const an = +m[1] * (FACTEUR[m[2]] || 1);
+        if (an && !vus.has(an)) { vus.add(an); this._freq(ph, an, ph.texte.slice(m.index, m.index + m[0].length), TROUVE); } }
+      for (const m of n.matchAll(RE_FREQ_TOUS)) { const nb = valeurNombre(m[1]); if (!nb) continue;
+        const an = ["mois", "maanden"].includes(m[2]) ? 12 / nb : ["semaines", "weken"].includes(m[2]) ? 52 / nb : 1 / nb;
+        if (!vus.has(an)) { vus.add(an); this._freq(ph, an, ph.texte.slice(m.index, m.index + m[0].length), TROUVE); } }
+      for (const [motif, an] of FREQ_ADJ) for (const m of n.matchAll(new RegExp("(?<![a-z])(?:" + motif + ")(?![a-z])", "g"))) {
+        const s = m.index, e = s + m[0].length;
+        if (vus.has(an) || AVANT_FREQ_EXCLU.test(n.slice(Math.max(0, s - 40), s))) continue;
+        if (an === 1 && /(?:frequence|nombre|nbre|aantal|frequentie)\s*(?:[\w']+\s*){0,3}$/.test(n.slice(Math.max(0, s - 45), s))) continue;
+        if (!CTX_FREQ.test(n.slice(Math.max(0, s - 45), e + 45))) continue;
+        const proche = CTX_FREQ.test(n.slice(Math.max(0, s - 25), e + 25));
+        vus.add(an); this._freq(ph, an, ph.texte.slice(s, e), proche ? TROUVE : A_CONFIRMER);
+      }
+    }
+    if (!ctx) return;
+    for (const [type, mc] of Object.entries(r.mntTypes)) { const k = mc.premier(n); if (k) this.ajouter(ph, "Maintenance", "Type de contrat", type, TROUVE, "ÉLEVÉ", "", k, "mnt_type", type); }
+    let k = r.mntPerm.premier(n);
+    if (k) this.ajouter(ph, "Maintenance", "Permanence / horaires (24h/24, WE, fériés)", `« ${k} »`, TROUVE, "ÉLEVÉ", "", k, "mnt_permanence");
+    const inc = r.mntInclus.premier(n), exc = r.mntExclus.premier(n);
+    if (inc || exc) {
+      const comps = Object.entries(r.composants).filter(([, mc]) => mc.cherche(n)).map(([c]) => c);
+      const quoi = comps.length ? comps.join(", ") : "voir extrait";
+      if (exc) this.ajouter(ph, "Maintenance", "EXCLU / en supplément", quoi, TROUVE, "MOYEN", "", exc, "mnt_exclu");
+      else if (RE_NEG.test(n)) this.ajouter(ph, "Maintenance", "EXCLU ? (négation)", quoi, A_CONFIRMER, "MOYEN", "", inc, "mnt_exclu");
+      else this.ajouter(ph, "Maintenance", "INCLUS dans le prix", quoi, TROUVE, "ÉLEVÉ", "", inc, "mnt_inclus");
+    }
+    if ((k = r.mntReprise.premier(n))) this.ajouter(ph, "Maintenance", "Reprise de l'installation existante", `« ${k} »`, TROUVE, "ÉLEVÉ",
+      "Risque : défauts antérieurs à charge du prestataire ? Prévoir réserves / état des lieux.", k, "mnt_reprise");
+    if ((k = r.mntRapports.premier(n))) this.ajouter(ph, "Maintenance", "Rapports / carnet / reporting", `« ${k} »`, TROUVE, "FAIBLE", "", k, "mnt_rapports");
+    if ((k = r.mntControles.premier(n))) this.ajouter(ph, "Maintenance", "Contrôles réglementaires / organisme agréé", `« ${k} »`, TROUVE, "MOYEN", "", k, "mnt_controles");
+  }
+
+  _freq(ph, parAn, orig, statut) {
+    let rem = "";
+    if (/organisme|\bsect\b|keuring|controle periodique|inspection/.test(ph.n)) { rem = "Peut concerner le contrôle par l'organisme agréé et non l'entretien : vérifier."; statut = A_CONFIRMER; }
+    const pos = ph.n.indexOf(norm(orig));
+    if (pos >= 0 && /(?:minimum|au moins|min\.|minimaal|minstens)\s*:?\s*$/.test(ph.n.slice(Math.max(0, pos - 15), pos))) {
+      orig = "minimum " + orig; rem = (rem + " MINIMUM exigé : si c'est aussi un critère d'attribution, proposer davantage peut rapporter des points.").trim();
+    }
+    this.ajouter(ph, "Maintenance", "Fréquence des visites d'entretien", `${fmtNb(parAn)} visite(s)/an  (« ${orig} »)`, statut, "ÉLEVÉ", rem, orig, "mnt_frequence", fmtNb(parAn));
+  }
+
+  dFinancier(ph) {
+    for (const [type, mc] of Object.entries(this.r.financier)) {
+      const k = mc.premier(ph.n); if (!k) continue;
+      if (RE_TITRE_SECTION.test(ph.texte) && ph.texte.length < 40) continue;
+      if (/\baucune?\b|\bpas de\b|n'y a pas|\bneant\b|\bgeen\b|niet van toepassing/.test(ph.n)) {
+        this.ajouter(ph, "Clauses financières", type, "NÉANT / NON EXIGÉ (formulation négative)", TROUVE, "FAIBLE", "", k, "fin", type); continue; }
+      const vals = (ph.texte.match(RE_MONTANT) || []).map(x => x.trim()).concat([...ph.n.matchAll(RE_DUREE)].map(m => ph.texte.slice(m.index, m.index + m[0].length)));
+      this.ajouter(ph, "Clauses financières", type, vals.length ? vals.join(" ; ") : "voir extrait", vals.length ? TROUVE : A_CONFIRMER, "MOYEN", "", k, "fin", type);
+    }
+  }
+
+  dIdentification(ph) {
+    const cat = "Administratif & dates";
+    for (const m of ph.n.matchAll(RE_REF_LBL)) { RE_REF_VAL.lastIndex = m.index + m[0].length; const v = RE_REF_VAL.exec(ph.texte);
+      if (v && /\d/.test(v[1])) this.ajouter(ph, cat, "Référence du marché / dossier", v[1], TROUVE, "INFO", "", v[1], "id_ref", v[1].toUpperCase()); }
+    for (const [lbl, el, cle, max] of [[RE_OBJET_LBL, "Objet du marché", "id_objet", 220], [RE_PA_LBL, "Pouvoir adjudicateur / maître d'ouvrage", "id_pa", 150], [RE_SYNDIC_LBL, "Syndic / gestionnaire", "id_syndic", 120]]) {
+      lbl.lastIndex = 0; const m = lbl.exec(ph.n);
+      if (m) {
+        const re = new RegExp(`(.{${cle === "id_objet" ? 10 : 3},${max}}?)(?:\\.\\s|$|\\s\\|)`, "y"); re.lastIndex = m.index + m[0].length;
+        const v = re.exec(ph.texte);
+        if (v) { const val = v[1].replace(/^[\s:\-–]+|[\s:\-–]+$/g, ""); this.ajouter(ph, cat, el, val, TROUVE, "INFO", "", val.slice(0, 60), cle, norm(val).slice(0, 60)); continue; }
+      }
+      if (ph.apres && ph.apres.length < 160 && LABELS_SEULS[cle].test(ph.n)) // libellé seul, valeur sur la ligne suivante
+        this.ajouter(ph, cat, el, ph.apres.replace(/^[\s:\-–]+|[\s:\-–]+$/g, ""), TROUVE, "INFO", "", ph.texte.slice(0, 40), cle, norm(ph.apres).slice(0, 60));
+    }
+    const k = this.r.procedures.premier(ph.n);
+    if (k) this.ajouter(ph, cat, "Procédure / type de marché", k, TROUVE, "INFO", "", k, "id_procedure", k);
+    if (this.r.criteres.cherche(ph.n) && /%|\bpoints\b|punten/.test(ph.n) && !/^\s*(?:score|regle de trois|ponderation\s*\|)/.test(ph.n) && !RE_POINTS.test(ph.texte))
+      this.ajouter(ph, cat, "Critère d'attribution / pondération", ph.texte.slice(0, 200), TROUVE, "MOYEN", "", "", "id_critere");
+    for (const m of ph.n.matchAll(RE_ADRESSE)) { const o = ph.texte.slice(m.index, m.index + m[0].length).trim();
+      this.ajouter(ph, cat, "Adresse", o, A_CONFIRMER, "INFO", "Adresse détectée : chantier, client ou autre ? (lire l'extrait)", o.slice(0, 50), "id_adresse", m[0].slice(0, 50)); }
+    for (const m of ph.n.matchAll(RE_NB_ASC)) { const nb = valeurNombre(m[1]); if (!nb) continue;
+      const fort = /comprend|compte|nombre|au total|porte sur|concerne|equipe|omvat|aantal/.test(ph.n);
+      this.ajouter(ph, "Technique & travaux", "Nombre d'ascenseurs / installations", fmtNb(nb), fort ? TROUVE : A_CONFIRMER, "MOYEN", "", ph.texte.slice(m.index, m.index + m[0].length), "nb_ascenseurs", fmtNb(nb)); }
+  }
+
+  dTechnique(ph) {
+    const r = this.r;
+    for (const m of ph.texte.matchAll(RE_NORME)) this.ajouter(ph, "Technique & travaux", "Norme / réglementation citée", m[0].trim(), TROUVE, "INFO",
+      "Relevée telle qu'écrite, non interprétée.", m[0], "norme", norm(m[0]).replace(/ /g, ""));
+    const actions = Object.entries(r.actions).filter(([, mc]) => mc.cherche(ph.n)).map(([a]) => a); if (!actions.length) return;
+    const comps = Object.entries(r.composants).filter(([, mc]) => mc.cherche(ph.n)).map(([c]) => c); if (!comps.length) return;
+    let nature, statut;
+    if (r.option.cherche(ph.n)) [nature, statut] = ["OPTION / VARIANTE", TROUVE];
+    else if (r.obligation.cherche(ph.n)) [nature, statut] = ["OBLIGATOIRE", TROUVE];
+    else [nature, statut] = ["À CONFIRMER", A_CONFIRMER];
+    const rem = [], marques = [...new Set((ph.texte.match(r.reMarques) || []))].sort();
+    if (marques.length) rem.push("Marque(s) citée(s) : " + marques.join(", "));
+    if (r.equivalent.cherche(ph.n)) rem.push("« ou équivalent » accepté.");
+    if (RE_NEG.test(ph.n)) { rem.push("Négation / exception dans la phrase."); statut = A_CONFIRMER; }
+    for (const c of comps) this.ajouter(ph, "Technique & travaux", c, `${actions.join(" + ")} — ${nature}`, statut, nature === "OBLIGATOIRE" ? "MOYEN" : "FAIBLE",
+      rem.join(" "), r.composants[c].premier(ph.n), "travaux", c);
+  }
+
+  dDivers(ph) {
+    const r = this.r, n = ph.n;
+    let k;
+    if (this.listeIncluse > 0) {
+      if (RE_TITRE_SECTION.test(ph.texte) && ph.texte.length < 45 && !r.mntCaches.cherche(n)) this.listeIncluse = 0;
+      else {
+        this.listeIncluse--; const cache = r.mntCaches.premier(n);
+        this.ajouter(ph, "Maintenance", "INCLUS dans le prix (liste de prestations)", ph.texte.slice(0, 160), TROUVE, cache ? "ÉLEVÉ" : "MOYEN",
+          cache ? "Prestation souvent sous-estimée au chiffrage : à valoriser." : "", ph.texte.slice(0, 60), "mnt_liste", ph.texte.slice(0, 60));
+      }
+    }
+    if (r.mntListe.cherche(n) && /:\s*$/.test(ph.texte)) this.listeIncluse = 25;
+    else if (this.listeIncluse === 0 && r.mntCaches.cherche(n) && (r.mntCtx.cherche(n) || r.mntInclus.cherche(n) || n.includes("surcout") || n.includes("sans frais"))) {
+      k = r.mntCaches.premier(n); this.ajouter(ph, "Maintenance", "Prestation à chiffrer (coût caché ?)", `« ${k} »`, TROUVE, "ÉLEVÉ", "", k, "mnt_cache", k);
+    }
+    if ((k = r.mntHoraires.premier(n))) this.ajouter(ph, "Maintenance", "Contrainte horaire / d'accès", ph.texte.slice(0, 170), TROUVE, "ÉLEVÉ",
+      "Impact organisation et coût (interventions hors plages interdites).", k, "contrainte_horaire");
+    if ((k = r.mntRupture.premier(n)) && !RE_TITRE_SECTION.test(ph.texte)) this.ajouter(ph, "Maintenance", "Indemnité de rupture / fin anticipée", ph.texte.slice(0, 170), TROUVE, "ÉLEVÉ", "", k, "rupture");
+    if ((k = r.mntExcluApp.premier(n)) && /ascenseur|monte-charge|appareil|installation|lift|toestel/.test(n))
+      this.ajouter(ph, "Technique & travaux", "Appareil EXCLU du marché", ph.texte.slice(0, 170), TROUVE, "ÉLEVÉ", "Vérifier qu'il n'est pas compté dans l'inventaire / le prix.", k, "appareil_exclu");
+    if (/ascenseur|monte-charge|lift|appareil|elevateur/.test(n)) {
+      const champs = [...n.matchAll(RE_APPAREIL)];
+      const types = new Set(); champs.forEach(m => { for (let g = 1; g <= 6; g++) if (m[g]) types.add(g); });
+      if (types.size >= 3) {
+        const marque = [...new Set((ph.texte.match(r.reMarques) || []))].sort();
+        const genre = /electrique|hydraulique|traction|gearless|sans local machine|elektrisch|hydraulisch/.exec(n);
+        const morceaux = [...marque, ...(genre ? [genre[0]] : []), ...champs.map(m => ph.texte.slice(m.index, m.index + m[0].length))];
+        this.ajouter(ph, "Technique & travaux", "Fiche appareil", morceaux.join(" · "), TROUVE, "INFO", "", ph.texte.slice(0, 40), "appareil", norm(ph.texte.slice(0, 60)));
+      }
+    }
+    if (/(?:pas|non)\s+(?:specifie|precise|defini|determine)e?\s+(?:la\s+)?duree|duree\s+(?:n'est\s+pas|non)\s+(?:specifiee|precisee|definie)/.test(n))
+      this.ajouter(ph, "Maintenance", "Durée du contrat", "« durée non spécifiée » (formulation du document)", A_CONFIRMER, "ÉLEVÉ", "À comparer avec la durée indiquée ailleurs.", "", "duree_non_specifiee");
+    if ((k = r.prixMode.premier(n))) this.ajouter(ph, "Administratif & dates", "Mode de fixation des prix", k, TROUVE, "MOYEN", "", k, "prix_mode", k);
+    if ((k = r.variantesInterdites.premier(n))) this.ajouter(ph, "Administratif & dates", "Variantes / options", ph.texte.slice(0, 150), TROUVE, "MOYEN", "", k, "variantes");
+    const m = RE_POINTS.exec(ph.texte);
+    if (m) this.ajouter(ph, "Administratif & dates", "Critère d'attribution / pondération", `${m[1].replace(/^[\s:]+|[\s:]+$/g, "")} — ${m[2]} points`, TROUVE, "MOYEN", "", m[2], "id_critere", norm(m[1]).slice(0, 40));
+  }
+
+  inventaire(documents, phrases) {
+    for (const d of documents) {
+      const pna = pagesNonAnalysees(d);
+      let val = `${d.type} — ${d.pages.length} page(s)/bloc(s) — ${d.statut}`, rem = "";
+      if (d.doublonDe) val = `DOUBLON de « ${d.doublonDe} » (non réanalysé)`;
+      if (pna.length) rem = "Pages NON ANALYSÉES : " + pna.slice(0, 40).map(p => p.label).join(", ") + (pna.length > 40 ? " …" : "");
+      if (d.erreur) rem = (rem + " Erreur : " + d.erreur).trim();
+      const ok = d.statut === "OK" && !d.doublonDe;
+      this.res.push({ categorie: "Inventaire", element: d.nom, valeur: val, statut: ok ? TROUVE : A_CONFIRMER,
+        niveau: ok ? "INFO" : (pna.length || d.statut.startsWith("NON") ? "ÉLEVÉ" : "FAIBLE"), remarque: rem, fichier: d.nom, page: 0,
+        localisation: "document", cle: "inventaire", donnee: "", extrait: "", surligner: "", note: "", estPdf: false, ordre: -1 });
+    }
+    const noms = documents.map(d => norm(d.nom.replace(/\.[^.]+$/, "")));
+    const cites = new Map(), titres = {};
+    for (const ph of phrases) {
+      for (const m of ph.texte.matchAll(RE_ANNEXE)) { const mot = norm(m[1]).startsWith("annex") ? "annexe" : "bijlage", id = `${mot} ${m[2].toUpperCase()}`; if (!cites.has(id)) cites.set(id, ph); }
+      const t = /^(?:annexe|bijlage)\s+(\w{1,4})\s*:\s*(.{3,80}?)\s+\d{1,3}$/.exec(ph.n); if (t) titres[t[1].toUpperCase()] = t[2].trim();
+    }
+    const debuts = phrases.map(ph => ph.n.trim().slice(0, 60));
+    for (const [id, ph] of [...cites.entries()].sort()) {
+      const [mot, num] = id.split(" ");
+      const re = new RegExp(mot + "[\\s_\\-.]*(?:n°|nr)?[\\s_\\-.]*" + esc(num.toLowerCase()) + "(?![a-z0-9])");
+      const present = noms.some(x => re.test(x)), titre = titres[num], Mot = mot[0].toUpperCase() + mot.slice(1);
+      if (!present && titre && debuts.some(d => d.startsWith(titre.slice(0, 40)))) {
+        this.ajouter(ph, "Inventaire", `Document cité : ${Mot} ${num}`, `incluse dans le document (« ${titre} »)`, TROUVE, "INFO", "", `${mot} ${num}`, "annexe_presente", `${mot} ${num}`); continue; }
+      this.ajouter(ph, "Inventaire", `Document cité : ${Mot} ${num}`, present ? "fichier correspondant trouvé" : "AUCUN FICHIER À CE NOM – absent du dossier ?",
+        present ? TROUVE : A_CONFIRMER, present ? "INFO" : "MOYEN", present ? "" : "Vérifier si l'annexe est incluse dans un autre fichier, sinon la demander.",
+        `${mot} ${num}`, present ? "annexe_presente" : "annexe_absente", `${mot} ${num}`);
+    }
+  }
+
+  dedoublonner() {
+    const uniques = new Map(), ordre = [];
+    for (const r of this.res) {
+      let k;
+      if (r.categorie === "Inventaire" && r.cle === "inventaire") k = "inv|" + r.fichier;
+      else { const coeur = norm((r.extrait.split("»» ")[1] || r.extrait).split(" ««")[0]).slice(0, 160); k = [r.categorie, r.element, r.valeur, coeur].join("|"); }
+      if (uniques.has(k)) {
+        const u = uniques.get(k), ref = r.fichier !== u.fichier ? `${r.fichier} ${r.localisation}` : r.localisation;
+        if (!u.remarque.includes(ref)) u.remarque = (u.remarque + (u.remarque.includes("Répété") ? ", " : " | Répété : ") + ref).replace(/^ \| /, "");
+        continue;
+      }
+      uniques.set(k, r); ordre.push(r);
+    }
+    this.res = ordre;
+  }
+
+  contradictions() {
+    const ajoutC = (rs, element, niveau, remarque, donnee) => this.res.push({ categorie: "Contradictions", element,
+      valeur: rs.map(x => `${x.valeur} (${x.fichier}, ${x.localisation})`).join("  ≠  "), statut: A_CONFIRMER, niveau,
+      extrait: rs.map(x => `[${x.fichier}, ${x.localisation}] ${x.extrait}`).join("\n\n"), fichier: rs[0].fichier, page: rs[0].page,
+      localisation: rs[0].localisation, estPdf: rs[0].estPdf, surligner: rs[0].surligner,
+      remarque: remarque || "Ne pas trancher seul : demander une clarification officielle.", cle: "contradiction", donnee, note: "", ordre: -1 });
+    const conflit = (cle, element, niveau, cmp = r => r.donnee, remarque = "") => {
+      const vals = new Map();
+      for (const r of this.res) if (r.cle === cle && r.statut === TROUVE && !vals.has(cmp(r))) vals.set(cmp(r), r);
+      if (vals.size >= 2) ajoutC([...vals.values()], element, niveau, remarque, cle);
+    };
+    const jour = r => r.donnee.slice(0, 10);
+    conflit("date_remise_offres", "Date limite de remise des offres", "CRITIQUE", jour);
+    conflit("date_ouverture", "Date d'ouverture des offres", "ÉLEVÉ", jour);
+    conflit("date_questions", "Date limite des questions", "ÉLEVÉ", jour, "Peut aussi être la date de publication des réponses : vérifier.");
+    conflit("mnt_frequence", "Fréquence des visites d'entretien", "ÉLEVÉ");
+    conflit("duree_desincarceration", "Délai de désincarcération", "ÉLEVÉ", undefined, "Peut viser des cas différents (heures ouvrables / nuit) : vérifier.");
+    conflit("duree_delai_intervention", "Délai d'intervention", "MOYEN", undefined, "Peut viser des cas différents (panne bloquante / non bloquante) : vérifier.");
+    conflit("duree_validite_offre", "Délai de validité de l'offre", "MOYEN");
+    conflit("duree_duree_contrat", "Durée du contrat", "MOYEN");
+    conflit("nb_ascenseurs", "Nombre d'ascenseurs", "MOYEN", undefined, "Peut être plusieurs bâtiments / sites : faire le total et le comparer à l'inventaire.");
+    conflit("id_ref", "Référence du marché / dossier", "ÉLEVÉ", undefined, "Référence différente (ancien dossier recopié ?) : vérifier quelle référence mentionner dans l'offre.");
+    const ns = this.res.find(r => r.cle === "duree_non_specifiee"), du = this.res.find(r => r.cle === "duree_duree_contrat");
+    if (ns && du) ajoutC([du, { ...ns, valeur: "« non spécifiée »" }], "Durée du contrat", "ÉLEVÉ", "", "duree_contrat");
+  }
+
+  construireSynthese(an) {
+    const L = [], rs = an.resultats;
+    const premier = (cle, joindre = false) => {
+      const all = rs.filter(r => r.cle === cle), ok = all.some(r => r.statut === TROUVE) ? all.filter(r => r.statut === TROUVE) : all;
+      if (!ok.length) return [NON_PRECISE, NON_TROUVE, ""];
+      return [joindre ? [...new Set(ok.map(r => r.valeur))].slice(0, 6).join(" | ") : ok[0].valeur, ok[0].statut, source(ok[0])];
+    };
+    const aj = (rub, t) => L.push([rub, ...t]);
+    aj("Objet du marché", premier("id_objet")); aj("Référence", premier("id_ref", true)); aj("Pouvoir adjudicateur / maître d'ouvrage", premier("id_pa"));
+    aj("Syndic / gestionnaire", premier("id_syndic")); aj("Procédure", premier("id_procedure", true)); aj("Nombre d'ascenseurs", premier("nb_ascenseurs", true));
+    const fiches = rs.filter(r => r.cle === "appareil").length, exclus = rs.filter(r => r.cle === "appareil_exclu").length;
+    if (fiches || exclus) aj("Appareils décrits", [`${fiches} fiche(s) appareil` + (exclus ? ` — dont ${exclus} EXCLU(S) du marché` : ""), TROUVE, ""]);
+    aj("Critères d'attribution", premier("id_critere", true)); aj("Mode de fixation des prix", premier("prix_mode", true));
+    aj("DATE LIMITE DE REMISE", premier("date_remise_offres", true)); aj("Mode de dépôt", premier("depot", true)); aj("VISITE", premier("visite_statut"));
+    aj("Date(s) de visite", premier("date_visite", true)); aj("Attestation de visite", premier("visite_attestation"));
+    aj("Date limite des questions", premier("date_questions", true)); aj("Ouverture des offres", premier("date_ouverture", true));
+    aj("Validité de l'offre", premier("duree_validite_offre", true)); aj("Délai d'exécution", premier("duree_delai_execution", true));
+    const nc = rs.filter(r => r.cle === "contact").length;
+    aj("Contacts", [`${nc} contact(s) détecté(s) – voir onglet Contacts`, nc ? TROUVE : NON_TROUVE, ""]);
+    if (an.maintenancePresente) {
+      aj("Type de contrat d'entretien", premier("mnt_type", true)); aj("Fréquence des visites d'entretien", premier("mnt_frequence", true));
+      aj("Délai de désincarcération", premier("duree_desincarceration", true)); aj("Délai d'intervention", premier("duree_delai_intervention", true));
+      aj("Délai de remise en service", premier("duree_remise_service", true)); aj("Permanence 24h/24 – 7j/7", premier("mnt_permanence", true));
+      aj("Durée du contrat", premier("duree_duree_contrat", true));
+      aj("Reconduction / préavis", [[premier("duree_reconduction")[0], premier("duree_preavis")[0]].filter(x => x !== NON_PRECISE).join(" | ") || NON_PRECISE, "", ""]);
+    }
+    const pens = rs.filter(r => r.cle === "penalite");
+    aj("Pénalités", [pens.length ? `${pens.length} clause(s) — dont ${pens.filter(p => p.donnee === "sans_plafond").length} sans plafond trouvé` : NON_PRECISE, pens.length ? TROUVE : NON_TROUVE, ""]);
+    const el = rs.filter(r => r.cle === "eliminatoire").length;
+    aj("Clauses éliminatoires", [el ? `${el} passage(s) – voir onglet` : "aucune formule détectée", el ? TROUVE : NON_TROUVE, ""]);
+    const co = rs.filter(r => r.categorie === "Contradictions").length;
+    aj("Contradictions", [co ? `${co} à clarifier` : "aucune détectée", co ? A_CONFIRMER : TROUVE, ""]);
+    return L;
+  }
+
+  construireQuestions(an) {
+    const qs = [], rs = an.resultats, a = c => rs.some(r => r.cle === c), has = c => rs.some(r => r.cle === c && r.statut === TROUVE);
+    const q = (priorite, question, raison, src = "", risque = "") => qs.push({ priorite, question, raison, source: src, risque });
+    if (!a("date_remise_offres")) q("CRITIQUE", "Pouvez-vous nous confirmer la date et l'heure limites de remise des offres ainsi que le mode de dépôt ?", "Date limite de remise non trouvée dans les documents fournis.", "", "Offre remise hors délai = écartée.");
+    else if (!rs.some(r => r.cle === "date_remise_offres" && r.valeur.includes(" à "))) q("ÉLEVÉ", "Pouvez-vous préciser l'heure limite de remise des offres ?", "Date trouvée sans heure.", source(rs.find(r => r.cle === "date_remise_offres")), "Risque de dépôt tardif.");
+    const vs = rs.find(r => r.cle === "visite_statut");
+    if (vs && vs.donnee.startsWith("OBLIGATOIRE") && a("visite_modalites") && !a("date_visite")) q("ÉLEVÉ", "La visite des lieux étant obligatoire et organisée sur rendez-vous, pouvez-vous nous proposer une date ?", "Visite obligatoire sans date fixe : à organiser rapidement.", source(vs), "Offre nulle si la visite n'est pas effectuée avant la remise.");
+    else if (vs && vs.donnee.startsWith("OBLIGATOIRE") && !a("date_visite")) q("CRITIQUE", "La visite des lieux étant obligatoire, pouvez-vous nous communiquer les dates / créneaux disponibles et la personne à contacter pour l'organiser ?", "Visite obligatoire sans date trouvée.", source(vs), "Offre irrégulière si la visite n'est pas effectuée.");
+    else if (vs && vs.statut === A_CONFIRMER) q("ÉLEVÉ", "Pouvez-vous confirmer si la visite des lieux est obligatoire et, le cas échéant, ses modalités (date, contact, attestation à joindre) ?", "Caractère obligatoire de la visite ambigu ou contradictoire.", source(vs), "Risque d'élimination.");
+    else if (vs && vs.statut === NON_TROUVE) q("MOYEN", "Une visite des installations est-elle prévue avant la remise des offres ?", "Aucune mention de visite trouvée.", "", "Chiffrage sans connaissance de l'état réel des installations.");
+    if (!a("date_questions")) q("MOYEN", "Jusqu'à quelle date pouvons-nous adresser nos questions, et à qui ?", "Date limite des questions non trouvée.", "", "Questions hors délai non prises en compte.");
+    if (!a("contact")) q("ÉLEVÉ", "Pouvez-vous nous communiquer la personne de contact (nom, téléphone, e-mail) pour ce dossier ?", "Aucun contact trouvé.", "", "Impossible d'organiser la visite / poser les questions.");
+    if (!a("nb_ascenseurs") && !a("appareil")) q("MOYEN", "Pouvez-vous confirmer le nombre et l'identification des installations concernées (n° d'appareil, adresse) ?", "Nombre d'ascenseurs non trouvé.", "", "Erreur de chiffrage.");
+    for (const r of rs) {
+      if (r.cle === "penalite" && r.valeur.startsWith("RENVOI")) q("MOYEN", `Concernant les sanctions (${r.valeur.split(" | ")[0].slice(9)}), pouvez-vous préciser les montants et plafonds qui seront appliqués en cas de non-respect des délais ?`, "Pénalités définies par renvoi à un texte légal, sans montant dans le cahier des charges.", source(r), "Risque financier non chiffré.");
+      else if (r.cle === "penalite" && r.statut === A_CONFIRMER) q("ÉLEVÉ", `Pouvez-vous préciser le montant et le mode de calcul de la pénalité prévue pour : ${r.element.toLowerCase()} ?`, "Pénalité citée sans montant.", source(r), "Risque financier non chiffrable.");
+      else if (r.cle === "penalite" && r.donnee === "sans_plafond") q("MOYEN", `La pénalité « ${r.element.toLowerCase()} » (${r.valeur.split(" | ")[0]}) est-elle plafonnée ?`, "Aucun plafond trouvé à proximité.", source(r), "Exposition financière illimitée.");
+    }
+    if (an.maintenancePresente) {
+      if (!has("mnt_frequence")) q("ÉLEVÉ", "Quel est le nombre de visites d'entretien préventif attendu par an et par appareil ?", "Fréquence d'entretien non trouvée (ou à confirmer).", "", "Erreur de chiffrage de la maintenance.");
+      if (!a("duree_desincarceration")) q("ÉLEVÉ", "Quel est le délai maximal d'intervention exigé en cas de personne bloquée en cabine, y compris la nuit, le week-end et les jours fériés ?", "Délai de désincarcération non trouvé.", "", "Pénalités / responsabilité en cas de dépassement.");
+      if (!a("duree_delai_intervention")) q("MOYEN", "Quels sont les délais d'intervention attendus pour les pannes (bloquantes / non bloquantes) ?", "Délai d'intervention non trouvé.", "", "Organisation du service de dépannage.");
+      if (!a("mnt_type")) q("MOYEN", "Quel type de contrat est attendu (omnium / tous risques ou entretien simple) et quelles pièces sont incluses ?", "Type de contrat non identifié.", "", "Écart majeur de prix selon le type.");
+      if (!a("duree_duree_contrat")) q("MOYEN", "Quelle est la durée du contrat d'entretien et ses conditions de reconduction / résiliation ?", "Durée du contrat non trouvée.", "", "Engagement à long terme non maîtrisé.");
+      const rp = rs.find(r => r.cle === "mnt_reprise");
+      if (rp) q("ÉLEVÉ", "Un état des lieux contradictoire des installations sera-t-il réalisé à la reprise, et les défauts existants (remarques de l'organisme de contrôle, pièces obsolètes) sont-ils exclus de notre responsabilité ?", `Clause de reprise : ${rp.valeur}`, source(rp), "Prise en charge de défauts préexistants.");
+    }
+    for (const r of rs) {
+      if (r.categorie === "Contradictions") q(["CRITIQUE", "ÉLEVÉ"].includes(r.niveau) ? r.niveau : "MOYEN", `Les documents mentionnent des valeurs différentes pour « ${r.element} » : ${r.valeur}. Pouvez-vous confirmer la valeur applicable ?`, "Contradiction entre documents.", source(r), "Offre basée sur une mauvaise hypothèse.");
+      else if (r.cle === "annexe_absente") q("MOYEN", `Le dossier fait référence à « ${r.donnee[0].toUpperCase() + r.donnee.slice(1)} » que nous ne retrouvons pas. Pouvez-vous nous la transmettre ?`, "Document cité mais absent des fichiers reçus.", source(r), "Exigences ou pénalités cachées dans l'annexe manquante.");
+    }
+    if (!a("duree_validite_offre")) q("FAIBLE", "Quel est le délai de validité des offres ?", "Non trouvé.", "", "Engagement de prix dans la durée.");
+    return qs.sort((x, y) => NIVEAUX.indexOf(x.priorite) - NIVEAUX.indexOf(y.priorite));
+  }
+
+  construireAlertes(an) {
+    const al = [], rs = an.resultats, vs = rs.find(r => r.cle === "visite_statut");
+    if (vs && vs.donnee.startsWith("OBLIGATOIRE")) { const d = [...new Set(rs.filter(r => r.cle === "date_visite").map(r => r.valeur))].sort();
+      al.push(["CRITIQUE", "VISITE OBLIGATOIRE" + (d.length ? " — " + d.join(", ") : rs.some(r => r.cle === "visite_modalites") ? " — sur rendez-vous (pas de date fixe) : la planifier" : " — date NON TROUVÉE")]); }
+    else if (vs && vs.donnee.startsWith("CONTRADICTION")) al.push(["CRITIQUE", "VISITE : obligatoire ET facultative selon les documents — à clarifier"]);
+    else if (vs && vs.statut === A_CONFIRMER) al.push(["ÉLEVÉ", "Visite mentionnée : caractère obligatoire non précisé"]);
+    const rem = rs.find(r => r.cle === "date_remise_offres" && r.statut === TROUVE);
+    if (rem) {
+      const [y, m, d] = rem.donnee.slice(0, 10).split("-").map(Number);
+      const t = new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate());
+      const jours = Math.round((new Date(y, m - 1, d) - t) / 86400000);
+      const quand = jours < 0 ? "DATE DÉPASSÉE" : jours === 0 ? "AUJOURD'HUI" : `J-${jours}`;
+      al.push([jours <= 10 ? "CRITIQUE" : "ÉLEVÉ", `Remise des offres : ${rem.valeur} (${quand}) — ${source(rem)}`]);
+    } else al.push(["CRITIQUE", "Date limite de remise des offres NON TROUVÉE" + (this.procedureNegociee ? " — procédure négociée : elle figure souvent dans la lettre d'invitation, à vérifier" : "")]);
+    let n = rs.filter(r => r.cle === "eliminatoire").length;
+    if (n) al.push(["CRITIQUE", `${n} clause(s) éliminatoire(s) à respecter (onglet Éliminatoire & documents)`]);
+    n = rs.filter(r => r.categorie === "Contradictions").length;
+    if (n) al.push(["CRITIQUE", `${n} contradiction(s) entre documents à clarifier`]);
+    const pens = rs.filter(r => r.cle === "penalite");
+    if (pens.length) al.push(["ÉLEVÉ", `${pens.length} pénalité(s) détectée(s), dont ${pens.filter(r => r.donnee === "sans_plafond").length} sans plafond trouvé`]);
+    if (rs.some(r => r.cle === "mnt_reprise")) al.push(["ÉLEVÉ", "Clause de reprise d'installation existante (« dans l'état » / « sans réserve »…)"]);
+    const pna = an.documents.reduce((s, d) => s + pagesNonAnalysees(d).length, 0);
+    if (pna) al.push(["CRITIQUE", `${pna} page(s) NON ANALYSÉE(S) (scans : OCR non disponible dans la version web) — voir Inventaire`]);
+    const bad = an.documents.filter(d => d.statut.startsWith("NON")).map(d => d.nom);
+    if (bad.length) al.push(["CRITIQUE", "Document(s) non analysé(s) : " + bad.join(", ")]);
+    n = rs.filter(r => r.cle === "annexe_absente").length;
+    if (n) al.push(["MOYEN", `${n} document(s) cité(s) introuvable(s) dans le dossier`]);
+    return al.sort((x, y) => NIVEAUX.indexOf(x[0]) - NIVEAUX.indexOf(y[0]));
+  }
+}
+
+function extraitDe(ph) {
+  const p = [];
+  if (ph.avant) p.push("[…] " + ph.avant.slice(-220));
+  p.push("»» " + ph.texte + " ««");
+  if (ph.apres) p.push(ph.apres.slice(0, 220) + " […]");
+  return p.join(" ");
+}
+const pageAnalysee = p => p.statut === "OK" || p.statut === "OK (OCR)";
+const pagesNonAnalysees = d => d.pages.filter(p => !pageAnalysee(p) && p.statut !== "Page vide");
+
+/* ------------------------------------------------------------ .doc Word 97-2003 (format MS-DOC, table des pièces) */
+function texteDocWord97(word, table) {
+  const dvw = new DataView(word.buffer, word.byteOffset, word.byteLength), dvt = new DataView(table.buffer, table.byteOffset, table.byteLength);
+  const fcClx = dvw.getUint32(0x01A2, true), lcbClx = dvw.getUint32(0x01A6, true);
+  let i = fcClx; const fin = fcClx + lcbClx;
+  while (i < fin && table[i] === 0x01) i += 3 + dvt.getUint16(i + 1, true);
+  if (i >= fin || table[i] !== 0x02) throw new Error("table des pièces introuvable");
+  const lcb = dvt.getUint32(i + 1, true), plc = i + 5, n = (lcb - 4) / 12;
+  const cp1252 = new TextDecoder("windows-1252"), utf16 = new TextDecoder("utf-16le");
+  let t = "";
+  for (let k = 0; k < n; k++) {
+    const cp0 = dvt.getUint32(plc + k * 4, true), cp1 = dvt.getUint32(plc + (k + 1) * 4, true), nb = cp1 - cp0;
+    const fc = dvt.getUint32(plc + (n + 1) * 4 + k * 8 + 2, true);
+    if (fc & 0x40000000) { const d = (fc & 0x3FFFFFFF) / 2; t += cp1252.decode(word.subarray(d, d + nb)); }
+    else t += utf16.decode(word.subarray(fc, fc + 2 * nb));
+  }
+  // champs Word : code masqué (\x13 … \x14), résultat conservé (\x14 … \x15)
+  let out = "", pile = [];
+  for (const c of t) {
+    if (c === "\x13") { pile.push(true); continue; }
+    if (c === "\x14") { if (pile.length) pile[pile.length - 1] = false; continue; }
+    if (c === "\x15") { pile.pop(); continue; }
+    if (pile.length && pile[pile.length - 1]) continue;
+    out += c;
+  }
+  return out.replace(/\x07/g, " | \n").replace(/\r/g, "\n").replace(/\x0b/g, "\n").replace(/\x0c/g, "\n\n").replace(/\x1e/g, "-")
+    .replace(/[\x1f\x01\x08\x02]/g, "").replace(/(?: \| \n){2,}/g, " | \n\n");
+}
+
+function emailQuestions(an) {
+  const f = c => (an.resultats.find(r => r.cle === c) || {}).valeur || "";
+  const ref = f("id_ref"), objet = f("id_objet"), dq = f("date_questions");
+  const L = [`Objet : ${[ref, objet].filter(Boolean).join(" – ") || "[référence du marché]"} – Demande de précisions`, "", "Madame, Monsieur,", "",
+    `Dans le cadre de la préparation de notre offre pour le marché « ${objet || "[objet]"} »${ref ? ` (réf. ${ref})` : ""}, nous vous serions reconnaissants de bien vouloir nous apporter les précisions suivantes :`, ""];
+  an.questions.forEach((q, i) => L.push(`${i + 1}. ${q.question}${q.source ? `  (réf. : ${q.source})` : ""}`));
+  L.push("", `Nous vous remercions d'avance pour votre retour${dq ? `, si possible avant le ${dq}.` : "."}`, "", "Bien cordialement,", "");
+  return L.join("\n");
+}

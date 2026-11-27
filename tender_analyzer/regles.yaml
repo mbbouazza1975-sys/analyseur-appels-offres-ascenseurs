@@ -1,0 +1,340 @@
+# =====================================================================
+#  ANALYSEUR D'APPELS D'OFFRES ASCENSEURS — RÈGLES ET DICTIONNAIRES (FR + NL)
+#  Ce fichier est modifiable : ajoutez des mots-clés ou synonymes,
+#  enregistrez, puis relancez l'analyse. Les accents et majuscules
+#  sont ignorés lors de la recherche.
+# =====================================================================
+
+# ---------- DATES : catégorie selon le mot-clé le plus proche de la date ----------
+dates:
+  remise_offres:
+    libelle: "Date limite de remise des offres"
+    categorie: "Administratif & dates"
+    niveau: CRITIQUE
+    mots: [remise des offres, remettre son offre, remettre leur offre, remise de l'offre, dépôt des offres,
+           déposer, introduction des offres, introduire, réception des offres, offres doivent parvenir,
+           doit parvenir, doivent parvenir, date limite de remise, date limite de dépôt, date ultime,
+           clôture, uiterste datum, indiening, indienen, ingediend, uiterste indieningsdatum]
+  ouverture:
+    libelle: "Ouverture des offres"
+    categorie: "Administratif & dates"
+    niveau: MOYEN
+    mots: [ouverture des offres, séance d'ouverture, ouverture, openingszitting, opening van de offertes]
+  questions:
+    libelle: "Date limite des questions"
+    categorie: "Administratif & dates"
+    niveau: ÉLEVÉ
+    mots: [questions, question, renseignements, demandes d'information, vragen, inlichtingen]
+  visite:
+    libelle: "Date / créneau de visite"
+    categorie: "Visite"
+    niveau: CRITIQUE
+    mots: [visite, visites, plaatsbezoek, plaatsbezoeken, bezoek ter plaatse, bezichtiging]
+  debut_travaux:
+    libelle: "Début des travaux"
+    categorie: "Administratif & dates"
+    niveau: MOYEN
+    mots: [commencement des travaux, début des travaux, démarrage, ordre de commencer, aanvang der werken,
+           aanvang van de werken, start van de werken]
+  fin_travaux:
+    libelle: "Fin des travaux / réception"
+    categorie: "Administratif & dates"
+    niveau: MOYEN
+    mots: [achèvement, fin des travaux, terminés, réception provisoire, oplevering, voltooiing]
+  debut_contrat:
+    libelle: "Début du contrat"
+    categorie: "Maintenance"
+    niveau: MOYEN
+    mots: [prise de cours, prend cours, prenant cours, prendra cours, entrée en vigueur, début du contrat,
+           débutera, ingang, ingaan]
+  fin_contrat:
+    libelle: "Fin du contrat"
+    categorie: "Maintenance"
+    niveau: MOYEN
+    mots: [se terminant, se terminera, se termine, prend fin, prendra fin, fin du contrat, échéance du contrat,
+           eindigt, einde van de overeenkomst]
+  remplacement_appareil:
+    libelle: "Remplacement prévu d'un appareil (fin d'entretien / indemnité de rupture ?)"
+    categorie: "Technique & travaux"
+    niveau: ÉLEVÉ
+    mots: [remplacement de cet appareil, remplacement de l'appareil, remplacement est prévu, sera remplacé,
+           seront remplacés, mise hors service, démontage, vervanging van het toestel, zal vervangen worden]
+  publication:
+    libelle: "Publication"
+    categorie: "Administratif & dates"
+    niveau: INFO
+    mots: [publication, publié, bekendmaking]
+
+# ---------- DURÉES / DÉLAIS : catégorie selon le mot-clé le plus proche ----------
+durees:
+  validite_offre:
+    libelle: "Délai de validité de l'offre"
+    categorie: "Administratif & dates"
+    niveau: MOYEN
+    mots: [validité, reste engagé, restent engagés, engagé par son offre, reste lié, restent liés, lié par son offre,
+           liés par leur offre, gebonden, verbintenistermijn, geldigheid]
+  delai_execution:
+    libelle: "Délai d'exécution des travaux"
+    categorie: "Administratif & dates"
+    niveau: ÉLEVÉ
+    mots: [délai d'exécution, délai de réalisation, durée des travaux, durée du chantier, uitvoeringstermijn,
+           uitvoeringsduur]
+  duree_contrat:
+    libelle: "Durée du contrat"
+    categorie: "Maintenance"
+    niveau: MOYEN
+    mots: [durée du contrat, durée du marché, conclu pour, conclu pour une durée, pour une durée de, une durée de,
+           durée totale, looptijd,
+           duur van de overeenkomst, duur van de opdracht]
+  preavis:
+    libelle: "Préavis"
+    categorie: "Maintenance"
+    niveau: MOYEN
+    mots: [préavis, résilier, résiliation, opzeg, opzegging, opzegtermijn]
+  reconduction:
+    libelle: "Reconduction"
+    categorie: "Maintenance"
+    niveau: MOYEN
+    mots: [reconduction, reconduit, reconductible, renouvelé, stilzwijgend verlengd, verlenging]
+  delai_paiement:
+    libelle: "Délai de paiement"
+    categorie: "Clauses financières"
+    niveau: MOYEN
+    mots: [paiement, payé, payée, betaling, betaald, facture, factuur]
+  garantie:
+    libelle: "Période de garantie"
+    categorie: "Clauses financières"
+    niveau: MOYEN
+    mots: [délai de garantie, période de garantie, garantie, waarborgtermijn, waarborg]
+  desincarceration:
+    libelle: "Délai de désincarcération"
+    categorie: "Maintenance"
+    niveau: CRITIQUE
+    mots: [désincarcération, désincarcérer, personnes bloquées, personne bloquée, personnes enfermées,
+           personne enfermée, personnes coincées, personne coincée, présence dans l'ascenseur, présence en cabine,
+           intervention d'urgence, dépannage d'urgence, libération, libérer, bevrijding, bevrijden, opgesloten,
+           ingesloten]
+  levee_remarques:
+    libelle: "Délai de levée des infractions / remarques (organisme de contrôle)"
+    categorie: "Maintenance"
+    niveau: ÉLEVÉ
+    mots: [levée, levées, lever, levée des infractions, infractions, observations, remarques, manquements,
+           opmerkingen, inbreuken, wegwerken]
+  delai_intervention:
+    libelle: "Délai d'intervention / arrivée sur place"
+    categorie: "Maintenance"
+    niveau: ÉLEVÉ
+    mots: [délai d'intervention, intervenir, intervention, arrivée sur place, sur place, se rendre,
+           dépannage, dès l'appel, après l'appel, suivant l'appel, à compter de l'appel, réception de l'appel,
+           interventietijd, interventie, ter plaatse, oproep]
+  remise_service:
+    libelle: "Délai de remise en service / réparation"
+    categorie: "Maintenance"
+    niveau: ÉLEVÉ
+    mots: [remise en service, remise en fonctionnement, remise en état, réparation, réparer,
+           rétablissement, herstelling, herstellen, terug in dienst, panne, storing, defect]
+
+# ---------- VISITE DES LIEUX ----------
+visite:
+  mots: [visite des lieux, visite du site, visite des installations, visite obligatoire, visite préalable,
+         visite sur place, visite technique, visite de chantier, visite des ascenseurs, visiter les lieux,
+         visiter les installations, attestation de visite, certificat de visite, plaatsbezoek,
+         bezoek ter plaatse, bezichtiging, attest van plaatsbezoek, bewijs van plaatsbezoek]
+  exclure: [visite d'entretien, visites d'entretien, visite de maintenance, visites de maintenance,
+            visite préventive, visites préventives, onderhoudsbezoek]
+  facultative: [n'est pas obligatoire, ne sont pas obligatoires, pas obligatoire, non obligatoire,
+                facultative, facultatif, n'est pas requise, niet verplicht, vrijblijvend, optioneel]
+  obligatoire: [obligatoire, obligatoirement, impérative, impérativement, est exigée, est requise,
+                sous peine, verplicht, verplichte]
+  recommandee: [recommandée, recommandé, conseillée, conseillé, vivement, aanbevolen, aangeraden]
+  attestation: [attestation de visite, certificat de visite, attestation de passage, bon de visite,
+                attest van plaatsbezoek, bewijs van plaatsbezoek]
+  inscription: [rendez-vous, s'inscrire, inscription, prendre contact, contacter, afspraak, inschrijven]
+
+# ---------- CONTACTS : rôle selon les mots de la phrase ----------
+contacts_roles:
+  "Visite": [visite, plaatsbezoek, bezoek, bezichtiging]
+  "Questions / renseignements": [question, renseignement, information, vragen, inlichting]
+  "Technique": [technique, techniques, technisch, bureau d'études, studiebureau, ingénieur]
+  "Administratif / procédure": [administratif, administrative, procédure, administratief, aankoopdienst,
+                                 service des marchés, marchés publics]
+  "Syndic / gestionnaire": [syndic, gestionnaire, gérance, beheerder]
+  "Fonctionnaire dirigeant / surveillant": [fonctionnaire dirigeant, surveillant, leidend ambtenaar, toezichthouder]
+  "Auteur de projet": [auteur de projet, auteur du projet, ontwerper]
+  "Contact sur site": [personne de contact principale, contact sur site, concierge, directeur, directrice,
+                       infirmière, infirmier, responsable du site, conciërge]
+  "Facturation": [facturation, factures, facturatie]
+  "Helpdesk e-Procurement (plateforme)": [helpdesk, service desk, e-procurement]
+
+# ---------- CLAUSES ÉLIMINATOIRES ----------
+eliminatoire: [sous peine de nullité, sous peine d'exclusion, sous peine d'irrégularité, sous peine de rejet,
+               sous peine d'être écartée, irrégularité substantielle, irrégularités substantielles,
+               sera écartée, seront écartées, sera rejetée, seront rejetées, sera déclarée irrégulière,
+               déclarée irrégulière, irrecevable, ne sera pas prise en considération,
+               ne seront pas prises en considération, à peine de nullité, op straffe van nietigheid,
+               substantiële onregelmatigheid, wordt geweerd, worden geweerd, zal worden geweerd,
+               onregelmatig verklaard, niet in aanmerking genomen]
+
+# ---------- DOCUMENTS À JOINDRE ----------
+documents_joindre: [joindre, joint à l'offre, jointe à l'offre, joints à l'offre, annexer à l'offre,
+                    annexé à l'offre, à remettre avec, accompagné de, accompagnée de, fournir avec l'offre,
+                    produire, doit contenir, contient obligatoirement, bijvoegen, toevoegen, gevoegd bij]
+
+# ---------- MODE DE DÉPÔT ----------
+depot:
+  "Plateforme électronique (e-Tendering / e-Procurement)": [e-tendering, e-procurement, publicprocurement,
+      plateforme électronique, moyens électroniques, voie électronique, elektronische middelen]
+  "Signature électronique": [signature électronique, signé électroniquement, signature qualifiée,
+      elektronische handtekening, gekwalificeerde handtekening]
+  "Envoi par e-mail": [par e-mail, par courriel, par mail, per e-mail, par courrier électronique]
+  "Dépôt papier / recommandé": [sous pli fermé, envoi recommandé, recommandé, remise en main propre,
+      déposée contre accusé, sur papier, version papier, aangetekend, gesloten omslag, op papier]
+depot_interdit: [n'est pas autorisé, ne sont pas autorisés, pas autorisé, interdit, ne peut pas, ne peuvent pas,
+                 ne répond pas, ne sera pas accepté, ne seront pas acceptées, niet toegelaten, niet toegestaan, verboden]
+
+# ---------- PÉNALITÉS ----------
+penalites:
+  mots: [pénalité, pénalités, amende, amendes, astreinte, astreintes, retenue, retenues,
+         indemnité forfaitaire, malus, boete, boetes, straf, straffen, schadebeding]
+  # « sanctions » : retenu seulement si la phrase dit qu'elles s'appliquent (évite « loi … prévoyant des sanctions »)
+  sanctions: [sanction, sanctions, mesures d'office, sancties, ambtshalve maatregelen]
+  sanctions_application: [pourra appliquer, pourront être appliquées, sera appliquée, seront appliquées, applique,
+                          appliquer, appliquera, encourt, encourir, sont dues, est due, en cas de non-respect,
+                          en cas de manquement, toegepast, kan toepassen]
+  negation: [aucune pénalité, pas de pénalité, sans pénalité, aucune amende, geen boete, geen straf]
+  plafond: [plafonné, plafonnées, plafonnés, plafond, maximum, ne peut excéder, ne peuvent excéder,
+            ne peut dépasser, ne peuvent dépasser, limité à, limitées à, max., met een maximum,
+            beperkt tot, maximaal, mag niet hoger]
+  grave: [résiliation, résilier, aux torts, mesures d'office, exclusion, régie, ambtshalve, verbreking]
+  motifs:
+    "Retard d'exécution": [retard, en retard, achèvement, vertraging, laattijdig]
+    "Délai d'intervention / dépannage": [intervention, dépannage, arrivée, panne, interventie, storing]
+    "Désincarcération": [désincarcération, personnes bloquées, bevrijding, opgesloten]
+    "Indisponibilité de l'ascenseur": [indisponibilité, indisponible, à l'arrêt, hors service, onbeschikbaar, buiten dienst]
+    "Visite d'entretien non effectuée": [visite non effectuée, entretien non effectué, visite manquée, onderhoud niet]
+    "Rapports / documents": [rapport, document, carnet, registre, verslag]
+    "Absence / réunion": [absence, réunion, afwezig, vergadering]
+    "Sécurité": [sécurité, veiligheid]
+    "Non-respect des délais proposés / contractuels": [non-respect des délais, délais proposés, dépassement des délais,
+                                                      niet naleven van de termijnen]
+
+# ---------- MAINTENANCE ----------
+maintenance:
+  contexte: [entretien, maintenance, onderhoud, visite d'entretien, visites d'entretien, visite préventive,
+             visites préventives, onderhoudsbezoek, dépannage, contrat d'entretien, onderhoudscontract]
+  types_contrat:
+    "Omnium / tous risques": [omnium, tous risques, all-in, all in, entretien complet, volledig onderhoud,
+                              alle risico]
+    "Entretien simple / de base": [entretien simple, contrat simple, contrat de base, entretien de base,
+                                   basisonderhoud, eenvoudig onderhoud]
+    "Intermédiaire / partiel": [entretien partiel, contrat partiel, intermédiaire, gedeeltelijk onderhoud]
+  permanence: [24h/24, 24 h/24, 24h sur 24, 24 heures sur 24, 24/7, 7j/7, 7 jours sur 7, 7 j/7,
+               jour et nuit, dimanches et jours fériés, week-ends et jours fériés, jours fériés,
+               permanence, service de garde, dag en nacht, zon- en feestdagen, feestdagen, wachtdienst,
+               permanentie]
+  inclus: [inclus, incluse, inclut, compris, comprise, comprend, à charge du prestataire,
+           à charge de l'adjudicataire, à charge du soumissionnaire, sans supplément, inbegrepen, ten laste van de opdrachtnemer]
+  exclus: [exclu, exclus, exclue, exclusion, non compris, non comprise, non inclus, en supplément,
+           hors contrat, hors forfait, facturé séparément, à charge du propriétaire, à charge du maître,
+           à charge du pouvoir adjudicateur, uitgesloten, niet inbegrepen, ten laste van de eigenaar]
+  reprise: [dans l'état, en l'état, dans son état actuel, état actuel, sans réserve, sans aucune réserve,
+            défauts existants, mise en conformité, reprise de l'installation, reprise des installations,
+            in de huidige staat, zonder voorbehoud, in staat waarin]
+  rapports: [rapport d'intervention, rapports d'intervention, rapport de visite, carnet d'entretien,
+             registre, logbook, logboek, rapport mensuel, rapport annuel, rapport trimestriel, reporting,
+             historique des pannes, onderhoudsrapport, werkbon]
+  controles: [organisme agréé, organisme de contrôle, sect, contrôle périodique, inspection périodique,
+              service externe pour les contrôles techniques, analyse de risques, keuringsorganisme,
+              erkende dienst, risicoanalyse]
+  # phrase d'introduction d'une liste de prestations comprises dans le prix (les lignes suivantes = INCLUS)
+  liste_incluse: [inclure dans leur prix, inclure dans le prix, compris dans le prix, comprises dans le prix,
+                  inclus dans le prix, incluses dans le prix, prestations minimales, comprend notamment,
+                  comprennent notamment, prestations suivantes, in de prijs inbegrepen, omvat minstens]
+  # prestations souvent oubliées dans le chiffrage
+  couts_caches: [télésurveillance, transfert des appels, appels automatiques, lignes téléphoniques, ligne téléphonique,
+                 technologie ouverte, module gsm, gsm, carte sim, abonnement télécom, sans aucun surcoût, sans surcoût,
+                 sans supplément, sans frais, appels non justifiés, déplacements, nettoyage des fosses, transport,
+                 grosses pièces, vidange, remplacement des pièces, pièces neuves et d'origine, fiches signalétiques,
+                 technologies non protégées, reset, échafaudage, levage, mise en conformité, telebewaking,
+                 zonder meerkosten]
+  contraintes_horaires: [en dehors des heures, en dehors des plages, plages horaires, heures des repas,
+                         ne pas appeler, heures de bureau, heures ouvrables, uniquement entre, interdites entre,
+                         buiten de uren, tijdens de kantooruren]
+  rupture: [indemnité de rupture, rupture anticipée, résiliation anticipée, indemnité de résiliation,
+            fin anticipée, verbrekingsvergoeding, vroegtijdige beëindiging]
+  appareil_exclu: [n'est pas concerné, ne sont pas concernés, pas concerné par le présent marché, exclu du marché,
+                   exclus du marché, hors marché, ne fait pas partie, niet betrokken, valt buiten]
+
+# ---------- CLAUSES FINANCIÈRES ----------
+financier:
+  "Cautionnement / garantie bancaire": [cautionnement, garantie bancaire, borgtocht, bankwaarborg]
+  "Assurances": [assurance, assurances, responsabilité civile, rc exploitation, tous risques chantier,
+                 verzekering, aansprakelijkheid]
+  "Délai / modalités de paiement": [délai de paiement, modalités de paiement, payé dans, paiement dans,
+                                    acompte, acomptes, état d'avancement, facturation, betalingstermijn,
+                                    voorschot, factuur]
+  "Révision des prix / indexation": [révision des prix, formule de révision, indexation, indexé,
+                                     index, prijsherziening, herzieningsformule, indexering]
+  "Réception provisoire / définitive": [réception provisoire, réception définitive, voorlopige oplevering,
+                                        definitieve oplevering]
+  "Retenue de garantie": [retenue de garantie, retenue, inhouding]
+
+# ---------- IDENTIFICATION DU MARCHÉ ----------
+procedures: [procédure négociée sans publication préalable, procédure négociée directe avec publication
+             préalable, procédure négociée avec publication préalable, procédure ouverte, procédure restreinte,
+             procédure concurrentielle avec négociation, marché de faible montant, appel d'offres ouvert,
+             adjudication, accord-cadre, openbare procedure, onderhandelingsprocedure, raamovereenkomst,
+             opdracht van beperkte waarde]
+criteres: [critère d'attribution, critères d'attribution, critère, pondération, gunningscriterium,
+           gunningscriteria, weging]
+prix_mode: [prix global, prix forfaitaire, à forfait, forfait absolu, bordereau de prix, prix unitaires,
+            quantités présumées, quantités forfaitaires, régie, globale prijs, eenheidsprijzen, vermoedelijke hoeveelheden]
+variantes_interdites: [interdit de proposer des variantes, variantes libres, aucune variante, interdit de proposer des options,
+                       options libres, varianten zijn niet toegelaten, vrije varianten]
+
+# ---------- TECHNIQUE : composants (synonymes) ----------
+composants:
+  "Machine / moteur de traction": [machine de traction, treuil, moteur, machine, groupe de traction, aandrijving, motor, machine gearless, gearless]
+  "Groupe hydraulique / vérin": [groupe hydraulique, centrale hydraulique, vérin, hydraulische groep, vijzel]
+  "Frein": [frein, rem]
+  "Câbles / courroies": [câbles, câble, courroies, courroie, kabels, staalkabels, riemen]
+  "Poulies": [poulie, poulies, katrol, schijf]
+  "Limiteur de vitesse": [limiteur de vitesse, limiteur, snelheidsbegrenzer]
+  "Parachute": [parachute, vanginrichting]
+  "Protection mouvements incontrôlés (UCM)": [mouvements incontrôlés, ucm, ongecontroleerde beweging]
+  "Armoire de commande / manœuvre": [armoire de commande, armoire, manœuvre, controller, sturing, schakelkast, besturing]
+  "Variateur de fréquence": [variateur, vvvf, frequentieregelaar, frequentiesturing]
+  "Portes palières": [portes palières, porte palière, bordesdeuren, overloopdeuren]
+  "Portes cabine": [portes cabine, porte cabine, porte de cabine, portes de cabine, kooideuren, kooideur]
+  "Opérateur de porte": [opérateur de porte, opérateur, deuroperator, deuraandrijving]
+  "Serrures / contacts": [serrures, serrure, verrouillage, contacts de porte, sloten, vergrendeling]
+  "Cabine (habillage, sol, plafond)": [habillage, décoration de cabine, revêtement de sol, faux plafond, main courante, miroir, kooiafwerking, kooi]
+  "Boutons / signalisation / afficheurs": [boutons, boîte à boutons, tableau de commande, afficheur, afficheurs, signalisation, indicateur, drukknoppen, display, synthèse vocale]
+  "Éclairage (cabine / gaine)": [éclairage, éclairage de gaine, éclairage de secours, verlichting, noodverlichting]
+  "Ventilation": [ventilation, ventilateur, ventilatie]
+  "Téléalarme / communication bidirectionnelle": [téléalarme, télé-alarme, communication bidirectionnelle, interphone, alarmsysteem, noodoproep, tweewegcommunicatie]
+  "Détection de surcharge": [surcharge, pesage, overbelasting]
+  "Rideau / barrière photoélectrique": [rideau, barrière photoélectrique, cellule, lichtgordijn, fotocel]
+  "Accessibilité PMR (EN 81-70)": [pmr, personnes à mobilité réduite, en 81-70, toegankelijkheid, rolstoel]
+  "Génie civil / maçonnerie": [maçonnerie, génie civil, percement, fosse, gaine, metselwerk, schacht, put]
+  "Électricité (alimentation, tableau)": [alimentation électrique, tableau électrique, sectionneur, câblage, elektrische voeding, bekabeling]
+  "Peinture / finitions": [peinture, schilderwerk]
+  "Évacuation / déchets": [évacuation des déchets, évacuation, déchets, afvoer, afval]
+  "Échafaudage / moyens de levage / protections": [échafaudage, moyens de levage, protection des, stelling, hijsmiddelen]
+
+actions:
+  "Remplacement": [remplacement, remplacer, remplacé, remplacée, renouvellement, renouveler, vervangen, vervanging]
+  "Fourniture et placement": [fourniture, fournir, placement, placer, installation, installer, pose, poser, leveren, plaatsen, levering]
+  "Modernisation / rénovation": [modernisation, moderniser, rénovation, rénover, mise à niveau, modernisering, renovatie]
+  "Conservation / réutilisation": [conserver, conservé, conservée, conservés, maintenu, maintenue, réutiliser, réutilisé, récupéré, behouden, hergebruik]
+  "Mise en conformité / adaptation": [mise en conformité, adapter, adaptation, conformer, aanpassen, aanpassing, conform maken]
+  "Contrôle / vérification": [vérifier, vérification, contrôler, contrôle, nazicht, controleren]
+
+obligation: [doit, doivent, devra, devront, est demandé, sont demandés, est exigé, sont exigés, à prévoir,
+             obligatoire, obligatoirement, comprend, comprennent, impérativement, moet, moeten, verplicht]
+option: [en option, option, optionnel, optionnelle, facultatif, facultative, variante, variantes, poste à option,
+         optie, facultatieve, variant]
+equivalent: [ou équivalent, ou équivalente, ou similaire, of gelijkwaardig]
+marques: [Orona, Otis, Schindler, Kone, ThyssenKrupp, TK Elevator, TKE, Mitsubishi, Fujitec, Hitachi,
+          Sodimas, Wittur, Fermator, Selcom, Ziehl-Abegg, Montanari, Sassi, GMV, Bucher, Blain, Leistritz,
+          Kollmorgen, Dynatech, Coire, Liftinstituut, Vinçotte, AIB-Vinçotte, BTV, Socotec, OCB, SGS, Apragaz]
