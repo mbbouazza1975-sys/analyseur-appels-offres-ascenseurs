@@ -50,7 +50,7 @@ class MotsCles:
     def __init__(self, mots):
         mots = sorted({norm(str(m)).strip() for m in (mots or []) if str(m).strip()}, key=len, reverse=True)
         # accord toléré : pluriel / féminin (visite → visites, plafonné → plafonnée(s), compris → comprise)
-        self.re = (re.compile(r"(?<![a-z0-9])(?:" + "|".join(re.escape(m) for m in mots) + r")(?:e?s|e|x)?(?![a-z0-9])")
+        self.re = (re.compile(r"(?<![a-z0-9])(?:" + "|".join(re.escape(m) for m in mots) + r")(?:e?s|e|x|en)?(?![a-z0-9])")
                    if mots else None)
 
     def cherche(self, n: str) -> bool:
@@ -74,6 +74,7 @@ class Phrase:
     ctx: str = ""      # les 3 phrases précédentes (rôle d'un contact, titre de section…)
     i: int = 0         # rang global de la phrase
     prec: list = field(default_factory=list)  # 5 phrases précédentes, la plus proche d'abord
+    suiv: list = field(default_factory=list)  # 10 phrases suivantes (tableaux : une cellule par ligne)
 
     @property
     def extrait(self) -> str:
@@ -129,6 +130,7 @@ class Analyse:
     synthese: list[tuple[str, str, str, str]] = field(default_factory=list)
     maintenance_presente: bool = False
     nb_phrases: int = 0
+    langue: str = ""
     date_analyse: str = ""
 
     def par_categorie(self, cat: str) -> list[Resultat]:
@@ -152,27 +154,60 @@ RE_TITRE_SECTION = re.compile(r"^[^.;:!?]{2,60}$")  # ligne courte sans ponctuat
 
 def decouper_phrases(texte: str) -> list[str]:
     texte = texte.replace("\r", "").replace(" ", " ").replace(" ", " ")
+    texte = re.sub("[\ue000-\uf8ff]", " ", texte)  # puces de police Symbol (zone privée Unicode)
     phrases: list[str] = []
     for bloc in re.split(r"\n\s*\n", texte):
         bloc = re.sub(r"(\w)-\n(?=[a-zà-ÿ])", r"\1", bloc)
-        lignes = [l.strip() for l in bloc.split("\n") if l.strip()]
-        if not lignes:
-            continue
-        joint = re.sub(r"\s+", " ", " ".join(lignes)).strip()
-        parts = re.split(r"(?<=[.;!?])\s+(?=[A-ZÀ-Ý0-9«\"(•\-–])", joint)
-        fusion: list[str] = []
-        for p in parts:
-            if fusion and ABREV.search(fusion[-1]):
-                fusion[-1] += " " + p
-            else:
-                fusion.append(p)
-        for p in fusion:
-            if len(p) > 600 and len(lignes) > 1:  # tableau ou liste sans ponctuation
-                phrases.extend(l for l in lignes if l)
-                break
-        else:
-            phrases.extend(fusion)
+        lignes_bloc = [l.strip() for l in bloc.split("\n") if l.strip()]
+        for lignes in paragraphes(lignes_bloc):
+            phrases.extend(_phrases_paragraphe(lignes))
     return [p.strip() for p in phrases if p.strip()]
+
+
+RE_LIGNE_LIBELLE = re.compile(r"^[A-ZÀ-Ý][\w'’ ()/\-]{1,40}?\s?:(?:\s|$)")  # « Duur: 48 maand », « Objet : »
+RE_DEBUT_LIGNE = re.compile(r"^[A-ZÀ-Ý0-9«\"(•\-–]")
+
+
+def paragraphes(lignes: list[str]) -> list[list[str]]:
+    """Regroupe les lignes d'un bloc en paragraphes (le texte d'un PDF n'a pas toujours de ligne vide entre eux) :
+    coupure après une ligne finie par « : », avant une ligne « Libellé : valeur », après une ligne nettement plus
+    courte que les autres (fin de paragraphe, titre, cellule de tableau) suivie d'une majuscule."""
+    if len(lignes) < 2:
+        return [lignes] if lignes else []
+    maxi = max(len(l) for l in lignes)
+    paras: list[list[str]] = []
+    cour: list[str] = []
+    for l in lignes:
+        if cour:
+            prec = cour[-1]
+            nouveau = bool(RE_DEBUT_LIGNE.match(l))
+            if (prec.endswith(":") or RE_LIGNE_LIBELLE.match(l)
+                    or (nouveau and (maxi < 50 or len(prec) < 0.6 * maxi))  # bloc de lignes courtes : en-tête
+                    or (nouveau and RE_LIGNE_LIBELLE.match(prec) and len(prec) < 0.75 * maxi)):
+                paras.append(cour)
+                cour = []
+        cour.append(l)
+    paras.append(cour)
+    return paras
+
+
+def _phrases_paragraphe(lignes: list[str]) -> list[str]:
+    phrases: list[str] = []
+    joint = re.sub(r"\s+", " ", " ".join(lignes)).strip()
+    parts = re.split(r"(?<=[.;!?])\s+(?=[A-ZÀ-Ý0-9«\"(•\-–])", joint)
+    fusion: list[str] = []
+    for p in parts:
+        if fusion and ABREV.search(fusion[-1]):
+            fusion[-1] += " " + p
+        else:
+            fusion.append(p)
+    for p in fusion:
+        if len(p) > 600 and len(lignes) > 1:  # tableau ou liste sans ponctuation
+            phrases.extend(l for l in lignes if l)
+            break
+    else:
+        phrases.extend(fusion)
+    return phrases
 
 
 # ======================================================================= motifs communs
@@ -183,7 +218,8 @@ MOIS = {"janvier": 1, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6, 
 RE_DATE_NUM = re.compile(r"(?<![\d.,/])([0-3]?\d)\s?([/.\-])\s?([01]?\d)\s?\2\s?(\d{4}|\d{2})(?!\d|/|[.,]\d)")
 RE_DATE_TXT = re.compile(r"(?<![a-z0-9])(1er|[0-3]?\d)\s+(" + "|".join(sorted(MOIS, key=len, reverse=True))
                          + r")\.?\s+(\d{4})(?!\d)")
-RE_HEURE = re.compile(r"(?<![\d/.,])([01]?\d|2[0-3])\s*(?:h|u|:|heures?|uur)\s*([0-5]\d)?(?![\d/])")
+RE_HEURE = re.compile(r"(?<![\d/.,])([01]?\d|2[0-3])\s*(?:h|u|:|heures?|uur|\.(?=[0-5]\d\s*(?:uur|u|h)\b))\s*([0-5]\d)?"
+                      r"(?![\d/])")
 
 NOMBRES = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8,
            "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "quinze": 15, "vingt": 20, "trente": 30,
@@ -197,6 +233,8 @@ UNITES = {"jours": "jours", "jour": "jours", "j": "jours", "jc": "jours calendri
           "semaines": "semaines", "semaine": "semaines", "weken": "semaines", "week": "semaines",
           "heures": "heures", "heure": "heures", "h": "heures", "uren": "heures", "uur": "heures", "u": "heures",
           "minutes": "minutes", "minute": "minutes", "min": "minutes", "minuten": "minutes"}
+UNITES_NL = {"dagen", "dag", "werkdagen", "kalenderdagen", "maanden", "maand", "jaar", "jaren", "weken", "uren", "uur",
+             "minuten"}
 RE_DUREE = re.compile(r"(?<![a-z0-9,.])" + NUM + r"\s*(?:\(\s*\d+\s*\)\s*)?("
                       + "|".join(sorted(UNITES, key=len, reverse=True))
                       + r")(?![a-z0-9])(?!\s*/\s*\d)(\s+(?:ouvrables?|ouvres?|de calendrier|calendrier|calendaires?|"
@@ -222,15 +260,58 @@ RE_REF = re.compile(r"(?i:r[ée]f[ée]rence(?:\s+du\s+(?:march[ée]|dossier))?|r
                     r"cahier\s+(?:sp[ée]cial\s+)?des\s+charges\s+n°|CSC\s*n°|bestek\s*(?:nr\.?|n°|nummer)|kenmerk|"
                     r"dossiernummer|dossier(?=\s*:)|march[ée]\s+public\s+susmentionn[ée]\s*\()\s*:?\s*([A-Z0-9][A-Za-z0-9/._\-]{2,40})")
 RE_OBJET = re.compile(r"(?i:objet\s+du\s+march[ée]|objet\s+de\s+l'offre|objet|voorwerp\s+van\s+de\s+opdracht|betreft|"
-                      r"concerne)\s*:\s*(.{10,220}?)(?:\.\s|$|\s\|)")
+                      r"concerne|onderwerp|intitul[ée](?:\s+du\s+march[ée])?|titel\s+van\s+de\s+opdracht|"
+                      r"naam\s+van\s+de\s+opdracht|uit\s+te\s+schrijven\s+voor|lancer\s+un\s+march[ée]\s+pour)"
+                      r"\s*:\s*(.{10,220}?)(?:\.\s|$|\s\|)")
+# objet « métier » (préféré dans la synthèse quand plusieurs objets sont lus)
+RE_OBJET_METIER = re.compile(r"ascenseur|lift|elevat|monte-charge|entretien|maintenance|onderhoud|moderni|renov|"
+                             r"remplacement|vervang|herstelling|reparation")
+# destinataire des factures = pouvoir adjudicateur (à confirmer)
+RE_PA_FACTURE = re.compile(r"(?i:factu(?:re|ur)s?\b[^.]{0,60}?\b(?:adress[ée]e?s?|libell[ée]e?s?|[ée]tablie?s?|gericht|"
+                           r"opgemaakt|op\s+naam)\s+(?:à|a|aan|au\s+nom\s+de|op\s+naam\s+van)\s+"
+                           r"(?:l'|la\s+|le\s+|les\s+|de\s+|het\s+|du\s+)?)([A-ZÀ-Ý][^,;.(]{3,80})")
+RE_LIEU = re.compile(r"(?i:lieu\s+d'ex[ée]cution|lieux?\s+de\s+(?:la\s+)?prestations?|lieu\s+des\s+(?:travaux|prestations)|"
+                     r"adresse\s+du\s+(?:chantier|site)|plaats\s+(?:van\s+)?uitvoering|uitvoeringsplaats|"
+                     r"plaats\s+van\s+de\s+werken|adres\s+van\s+de\s+werf)\s*:\s*(.{3,200}?)\.?$")
+RE_MONTANT_EST = re.compile(r"(?:montant\s+estim[ée]|valeur\s+estim[ée]e|estimation\s+du\s+march[ée]|budget(?:\s+estim[ée])?|"
+                            r"geraamd\s+bedrag|raming|geschatte\s+waarde|beperkte\s+waarde|faible\s+montant)[^.\d]{0,40}?"
+                            r"((?:<|≤|inf[ée]rieur\s+[àa]|minder\s+dan|max(?:imum)?\.?)?\s*(?:€\s*)?\d{1,3}(?:[ .]\d{3})+"
+                            r"(?:,\d{1,2})?\s*(?:€|EUR|euros?)(?:\s*(?:HTVA|hors\s+TVA|TVAC|excl(?:usief|\.)?\s*BTW|"
+                            r"incl(?:usief|\.)?\s*BTW))?)", re.I)
+RE_CRIT_PAIRE = re.compile(r"(?<![a-z])(prix|prijs|qualite(?:\s+technique)?|kwaliteit|valeur\s+technique|technische\s+waarde|"
+                           r"delai(?:\s+d'(?:execution|intervention))?|uitvoeringstermijn|interventietermijn|termijn|"
+                           r"duurzaamheid|environnement|milieu|service\s+apres-vente|methodologie|organisation|organisatie|"
+                           r"planning|plan\s+de\s+maintenance|onderhoudsplan)(?![a-z])[^0-9]{0,30}?(?<![\d.,])(\d{1,3})"
+                           r"(?![\d.,/])\s*(%|points?|punten|pts)?")
+# champ de modèle resté tel quel (« Libelle_Critere01 », « [à compléter] », « XXXX »)
+RE_CHAMP_VIDE = re.compile(r"\b[A-Z][a-z]+_[A-Z][A-Za-z]{2,}\d*\b|\[\s*(?:à compléter|a completer|te vervolledigen|"
+                           r"in te vullen|invullen|xxx+|\.{3,})\s*\]|\bXXXX+\b")
+RE_OFFRE = re.compile(r"\b(?:offres?|offertes?|soumissions?|inschrijvings?|prijsofferte|prijsvoorstel|devis)\b")
+RE_ECHEANCE = re.compile(r"au plus tard|ten laatste|uiterlijk|avant le|pour le|tot en met|limite|parvenir|deadline|"
+                         r"\b(?:voor|avant|tegen)\s+(?:\w+dag\s+)?$")
+# « Le pouvoir adjudicateur est la SLSP … », « De aanbestedende overheid is de FOD … »
+RE_PA_EST = re.compile(r"(?i:pouvoir\s+adjudicateur|ma[îi]tre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|"
+                       r"opdrachtgever|bouwheer)\s+(?:est|is)\s+(?:la\s+|le\s+|l'|de\s+|het\s+)([A-ZÀ-Ý«][^,;.]{2,100})")
+# « De opdracht betreft … », « Le marché porte sur … »
+RE_OBJET_PHRASE = re.compile(r"(?i:(?:de|deze)\s+opdracht\s+betreft|le\s+(?:présent\s+)?march[ée]\s+(?:porte\s+sur|a\s+pour\s+objet|"
+                             r"concerne))\s+(.{10,200}?)(?:\.\s|\.?$)")
+# organisme en en-tête de lettre / de cahier des charges (texte normalisé)
+RE_ORGANISME = re.compile(r"^(?:commune|ville|cpas|ocmw|gemeente|stad|spf|fod|service public|federale overheidsdienst|rijksdienst|"
+                          r"office national|region|gewest|province|provincie|intercommunale|regie|slsp|societe de logement|"
+                          r"woonmaatschappij|sociale huisvestingsmaatschappij|acp|vme|association des coproprietaires|"
+                          r"vereniging van mede-eigenaars|residentie|residence|zone de police|politiezone|universite|"
+                          r"universiteit|hopital|ziekenhuis|chu|haute ecole|hogeschool)\b")
+RE_NB_LIBELLE = re.compile(r"^\s*(?:nombre\s+d'(?:ascenseurs|appareils|installations)|aantal\s+(?:liften|toestellen|installaties))"
+                           r"\s*:?\s*$")
 RE_PA = re.compile(r"(?i:pouvoir\s+adjudicateur|ma[îi]tre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|"
                    r"opdrachtgever|bouwheer)\s*:\s*(.{3,150}?)(?:\.\s|$|\s\|)")
 RE_SYNDIC = re.compile(r"(?i:syndic|gestionnaire\s+de\s+l'immeuble|syndicus)\s*:\s*(.{3,120}?)(?:\.\s|$|\s\|)")
 RE_ADRESSE = re.compile(r"(?i:rue|avenue|av\.|chauss[ée]e|boulevard|bd|place|square|dr[èe]ve|clos|all[ée]e|chemin|quai|"
-                        r"straat|laan|lei|steenweg|plein|dreef)\b[^,\n|]{2,60},?\s*(?:n°\s*)?\d*\s*\w?\s*[,\-–]?\s*"
+                        r"[a-zà-ÿ\-']*(?:straat|laan|lei|steenweg|plein|dreef|kaai|markt))\b[^,\n|]{0,60}?,?\s*(?:n°\s*)?\d*\s*"
+                        r"\w?\s*[,\-–]?\s*(?:te\s+)?"
                         r"(?<!\d)[1-9]\d{3}\s+[A-ZÀ-Ý][\w\-' ]{2,30}")
-RE_NB_ASC = re.compile(r"(?<![a-z0-9])(\d{1,3}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|twee|drie|"
-                       r"vier|vijf|zes|zeven|acht|negen|tien)\s+(?:[a-z\-']+\s+){0,2}?(ascenseurs|liften|"
+RE_NB_ASC = re.compile(r"(?<![a-z0-9,./])(\d{1,3}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|twee|drie|"
+                       r"vier|vijf|zes|zeven|acht|negen|tien)\s+(?:[a-z\-']+\s+){0,2}?(ascenseurs?|liften|lift|"
                        r"elevateurs|monte-charges|appareils elevateurs|installations d'ascenseurs)(?![a-z])")
 RE_NORME = re.compile(r"\b(?:NBN\s*)?EN\s?81[-‐ ]?\d{1,3}(?:[-:+]\d+)*(?::\d{4})?|\bNBN\s?[A-Z]?\s?\d{2,5}(?:[-:]\d+)*"
                       r"|\b(?:A\.R\.|AR|arr[êe]t[ée] royal|K\.B\.|KB|koninklijk besluit)\s+du\s+\d{1,2}(?:er)?\s+\w+\s+\d{4}"
@@ -264,7 +345,7 @@ AVANT_FREQ_EXCLU = re.compile(r"(?:prix|montant|forfait|redevance|rapport|factur
 
 
 LABELS_SEULS = {  # libellé seul sur sa ligne, valeur sur la ligne suivante
-    "id_objet": r"(?:objet\s+du\s+march[ée]|objet|voorwerp\s+van\s+de\s+opdracht)",
+    "id_objet": r"(?:objet\s+du\s+march[ée]|objet|voorwerp\s+van\s+de\s+opdracht|onderwerp|betreft|concerne|intitul[ée])",
     "id_pa": r"(?:pouvoir\s+adjudicateur|ma[îi]tre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|"
              r"opdrachtgever|bouwheer)",
     "id_syndic": r"(?:syndic|syndicus|gestionnaire\s+de\s+l'immeuble)",
@@ -272,6 +353,23 @@ LABELS_SEULS = {  # libellé seul sur sa ligne, valeur sur la ligne suivante
 RE_LIGNE_CONTACT = re.compile(r"\s*(?:t[ée]l[ée]phone|t[ée]l\.?|e-?mail|courriel|gsm|fax|mobile|portable|"
                               r"telefoon|gsm-nummer)\s*:", re.I)
 RE_NOM3 = re.compile(r"(?i:\bnom)\s*:\s*(?:" + TITRES + r"\s+)?([A-ZÀ-Ý][\w'\-]+(?:\s+[A-ZÀ-Ý][\w'\-]+){1,3})")
+
+
+DEDOUBLON_PAR_DONNEE = {"norme", "id_procedure", "id_adresse", "id_critere", "montant_estime", "champ_vide", "id_pa",
+                        "id_objet", "nb_ascenseurs"}
+RE_MOTS_NL = re.compile(r"\b(?:het|een|van|voor|wordt|worden|zijn|niet|deze|wij|uw|bij|naar)\b")
+RE_MOTS_FR = re.compile(r"\b(?:le|la|les|des|du|une|est|pour|dans|sont|aux|vous|nous|par)\b")
+
+
+def detecter_langue(n: str) -> str:
+    nl, fr = len(RE_MOTS_NL.findall(n)), len(RE_MOTS_FR.findall(n))
+    if nl + fr < 20:
+        return ""
+    if nl >= 3 * fr:
+        return "NL"
+    if fr >= 3 * nl:
+        return "FR"
+    return "FR + NL"
 
 
 def trouver_noms(texte: str) -> list[str]:
@@ -329,6 +427,7 @@ class Regles:
         self.variantes_interdites = MotsCles(b.get("variantes_interdites", []))
         m = b["maintenance"]
         self.mnt_ctx = MotsCles(m["contexte"])
+        self.mnt_objet = MotsCles(m.get("objet_fort", []))
         self.mnt_types = {k: MotsCles(x) for k, x in m["types_contrat"].items()}
         self.mnt_perm = MotsCles(m["permanence"])
         self.mnt_inclus = MotsCles(m["inclus"])
@@ -416,10 +515,13 @@ class Analyseur:
             ph.i = k
             ph.ctx = " ".join(x.texte for x in phrases[max(0, k - 3):k])
             ph.prec = [x.texte for x in reversed(phrases[max(0, k - 5):k])]
+            ph.suiv = [x.texte for x in phrases[k + 1:k + 11]]
             if not ph.avant and k:
                 ph.avant = phrases[k - 1].texte
         an.nb_phrases = len(phrases)
-        an.maintenance_presente = sum(1 for ph in phrases if self.r.mnt_ctx.cherche(ph.n)) >= 3
+        an.maintenance_presente = (sum(1 for ph in phrases if self.r.mnt_ctx.cherche(ph.n)) >= 3
+                                   or any(self.r.mnt_objet.cherche(ph.n) for ph in phrases))
+        an.langue = detecter_langue(" ".join(ph.n for ph in phrases))
         self.liste_incluse = 0  # nb de lignes restantes d'une liste « compris dans le prix »
         self.procedure_negociee = any("negociee" in ph.n for ph in phrases)
 
@@ -438,6 +540,7 @@ class Analyseur:
             self.d_identification(ph)
             self.d_technique(ph)
             self.d_divers(ph)
+        self.en_tete(phrases)
         self.synthese_visite()
         self.inventaire(documents, phrases)
         self.fusionner_contacts()
@@ -476,11 +579,21 @@ class Analyseur:
                 heure = f"{int(h.group(1)):02d}:{h.group(2) or '00'}"
             valeur = d.strftime("%d/%m/%Y") + (f" à {heure}" if heure else "")
             cle = plus_proche(ph.n, m.start(), m.end(), self.r.dates)
+            if not cle and m.start() < 15 and ph.avant.rstrip().endswith(":") and len(ph.avant) < 90:
+                na = norm(ph.avant.rstrip())
+                cle = plus_proche(na, len(na), len(na), self.r.dates, portee=20)
             orig = ph.texte[m.start():m.end()]
             if cle:
                 cfg = self.r.dates[cle][0]
                 self.ajouter(ph, cfg["categorie"], cfg["libelle"], valeur, TROUVE, cfg["niveau"], surligner=orig,
                              cle="date_" + cle, donnee=d.isoformat() + (" " + heure if heure else ""))
+            elif RE_OFFRE.search(ph.n) and (RE_ECHEANCE.search(ph.n[max(0, m.start() - 60):m.start()]) or heure):
+                # « offerte … ten laatste op 20/04/2026 », « votre offre pour le 12/03 à 11h » : remise des offres
+                cfg = self.r.dates["remise_offres"][0]
+                ech = RE_ECHEANCE.search(ph.n[max(0, m.start() - 60):m.start()])
+                self.ajouter(ph, cfg["categorie"], cfg["libelle"], valeur, TROUVE if ech else A_CONFIRMER, cfg["niveau"],
+                             "" if ech else "Déduit : date avec heure dans une phrase sur l'offre.", surligner=orig,
+                             cle="date_remise_offres", donnee=d.isoformat() + (" " + heure if heure else ""))
             else:
                 self.ajouter(ph, "Administratif & dates", "Autre date (contexte à lire)", valeur, A_CONFIRMER, "INFO",
                              surligner=orig, cle="date_autre", donnee=d.isoformat())
@@ -510,7 +623,10 @@ class Analyseur:
                 rem = "Phrase avec négation / exception : vérifier le sens."
                 statut = A_CONFIRMER
             orig = ph.texte[m.start():m.end()]
-            self.ajouter(ph, cfg["categorie"], cfg["libelle"], orig.strip(), statut, cfg["niveau"], rem,
+            valeur = orig.strip()
+            if m.group(2) in UNITES_NL:  # « 48 maand » → « 48 mois (« 48 maand ») »
+                valeur = f"{donnee} (« {valeur} »)"
+            self.ajouter(ph, cfg["categorie"], cfg["libelle"], valeur, statut, cfg["niveau"], rem,
                          surligner=orig, cle="duree_" + cle, donnee=donnee)
 
     # ----------------------------------------------------------- VISITE
@@ -556,6 +672,29 @@ class Analyseur:
             rem.append("Sanction : offre irrégulière / écartée si la visite n'est pas faite.")
         self.ajouter(ph, "Visite", "Mention de visite des lieux", classe, statut, niveau, " ".join(rem),
                      surligner=r.visite.premier(ph.n), cle="visite_mention", donnee=classe)
+
+    def en_tete(self, phrases: list[Phrase]):
+        """Organisme et titre du marché lus dans l'en-tête de la 1re page (lettre ou cahier des charges)."""
+        vus: set[str] = set()
+        for ph in phrases:
+            f = ph.page.fichier
+            if ph.page.numero != 1 or f in vus:
+                continue
+            premieres = [x for x in phrases if x.page.fichier == f and x.page.numero == 1][:12]
+            vus.add(f)
+            org = next((x for x in premieres if len(x.texte) <= 120 and RE_ORGANISME.match(x.n)), None)
+            if org:
+                v = re.split(r"\s+[-–]\s+|\s{3,}", org.texte)[0].strip()
+                self.ajouter(org, "Administratif & dates", "Pouvoir adjudicateur / maître d'ouvrage", v, A_CONFIRMER, "INFO",
+                             "Lu dans l'en-tête du document.", surligner=v[:60], cle="id_pa", donnee=norm(v)[:60])
+            titre = next((x for x in premieres if 15 <= len(x.texte) <= 200 and RE_OBJET_METIER.search(x.n)
+                          and not RE_DATE_NUM.search(x.n) and not RE_DATE_TXT.search(x.n) and "@" not in x.texte
+                          and not x.texte.rstrip().endswith(":") and not RE_ORGANISME.match(x.n)
+                          and not RE_LIGNE_LIBELLE.match(x.texte)), None)
+            if titre:
+                v = titre.texte.strip()
+                self.ajouter(titre, "Administratif & dates", "Objet du marché", v, A_CONFIRMER, "INFO",
+                             "Titre lu en tête du document.", surligner=v[:60], cle="id_objet", donnee=norm(v)[:60])
 
     def synthese_visite(self):
         mentions = [x for x in self.res if x.cle == "visite_mention"]
@@ -666,7 +805,8 @@ class Analyseur:
 
     def d_depot(self, ph: Phrase):
         interdit = self.r.depot_interdit.cherche(ph.n)
-        if not re.search(r"offre|soumission|indiening|offerte|depot|deposer|introdu", ph.n):
+        if "factu" in ph.n or not re.search(r"offre|soumission|indiening|offerte|depot|deposer|introdu",
+                                            ph.n + " " + norm(ph.avant)):
             return  # « factures envoyées par e-mail » ≠ mode de dépôt de l'offre
         for type_, mc in self.r.depot.items():
             m = mc.premier(ph.n)
@@ -856,13 +996,62 @@ class Analyseur:
                 self.ajouter(ph, cat, el, m.group(1).strip(" :-–"), TROUVE, "INFO", surligner=m.group(1)[:60], cle=cle,
                              donnee=norm(m.group(1))[:60])
             elif (ph.apres and len(ph.apres) < 160
-                  and re.fullmatch(r"\s*" + LABELS_SEULS[cle] + r"\s*:\s*", ph.texte, re.I)):
+                  and (re.fullmatch(r"\s*" + LABELS_SEULS[cle] + r"\s*:\s*", ph.texte, re.I)
+                       or (re.fullmatch(r"\s*(?:[IVX]+|\d+)(?:\.\d+)*\.?\s+" + LABELS_SEULS[cle] + r"\s*", ph.texte, re.I)
+                           and re.match(r"[A-ZÀ-Ý«]", ph.apres) and not ph.apres.rstrip().endswith(":")))):
                 # « Pouvoir adjudicateur : » seul sur sa ligne → la valeur est la ligne suivante
                 self.ajouter(ph, cat, el, ph.apres.strip(" :-–"), TROUVE, "INFO", surligner=ph.texte[:40], cle=cle,
                              donnee=norm(ph.apres)[:60])
+        m = RE_PA_EST.search(ph.texte)
+        if m:
+            v = m.group(1).strip()
+            self.ajouter(ph, cat, "Pouvoir adjudicateur / maître d'ouvrage", v, TROUVE, "INFO", surligner=v[:60], cle="id_pa",
+                         donnee=norm(v)[:60])
+        m = RE_OBJET_PHRASE.search(ph.texte)
+        if m:
+            v = m.group(1).strip()
+            self.ajouter(ph, cat, "Objet du marché", v, A_CONFIRMER, "INFO", "Lu dans une phrase de description du marché.",
+                         surligner=v[:60], cle="id_objet", donnee=norm(v)[:60])
+        if RE_NB_LIBELLE.match(ph.n) and re.fullmatch(r"\s*\d{1,3}\s*\.?\s*", ph.apres or ""):
+            nb = ph.apres.strip(" .")
+            self.ajouter(ph, "Technique & travaux", "Nombre d'ascenseurs / installations", nb, TROUVE, "MOYEN",
+                         surligner=ph.texte[:40], cle="nb_ascenseurs", donnee=nb)
+        m = RE_PA_FACTURE.search(ph.texte)
+        if m:
+            v = m.group(1).strip()
+            self.ajouter(ph, cat, "Pouvoir adjudicateur / maître d'ouvrage", v, A_CONFIRMER, "INFO",
+                         "Déduit du destinataire des factures.", surligner=v[:60], cle="id_pa", donnee=norm(v)[:60])
+        m = RE_LIEU.search(ph.texte)
+        if m:
+            v = m.group(1).strip(" :-–")
+            if ph.apres and RE_ADRESSE.search(ph.apres) and len(ph.apres) < 120 and not RE_ADRESSE.search(v):
+                v += ", " + ph.apres.strip().rstrip(".")
+            self.ajouter(ph, cat, "Lieu d'exécution", v, TROUVE, "MOYEN", surligner=m.group(1)[:60], cle="id_lieu",
+                         donnee=norm(v)[:60])
+        m = RE_MONTANT_EST.search(ph.texte)
+        if m:
+            v = re.sub(r"\s+", " ", m.group(1)).strip()
+            self.ajouter(ph, cat, "Montant estimé / seuil", v, TROUVE, "MOYEN", surligner=m.group(1).strip()[:40],
+                         cle="montant_estime", donnee=re.sub(r"\D", "", v))
         k = self.r.procedures.premier(ph.n)
         if k:
             self.ajouter(ph, cat, "Procédure / type de marché", k, TROUVE, "INFO", surligner=k, cle="id_procedure", donnee=k)
+        k = self.r.criteres.premier(ph.n)
+        if k:  # critères présentés en tableau : « Prijs | 100 », « Prix 60 % », « Qualité (40 points) »
+            fen = [ph.n[ph.n.find(k):]]
+            for t in ph.suiv:
+                if len(t) > 120:
+                    break
+                fen.append(norm(t))
+            for c in RE_CRIT_PAIRE.finditer(" ".join(fen)):
+                nb = int(c.group(2))
+                if not 0 < nb <= 100:
+                    continue
+                u = c.group(3) or ""
+                unite = " %" if u == "%" else (" points" if u else " (pondération)")
+                lib = c.group(1)
+                self.ajouter(ph, cat, "Critère d'attribution / pondération", f"{lib[:1].upper()}{lib[1:]} — {nb}{unite}",
+                             TROUVE, "MOYEN", surligner=k, cle="id_critere", donnee=f"{lib}|{nb}")
         if (self.r.criteres.cherche(ph.n) and re.search(r"%|\bpoints\b|punten", ph.n)
                 and not re.match(r"\s*(?:score|regle de trois|ponderation\s*\|)", ph.n) and not RE_POINTS.match(ph.texte)):
             self.ajouter(ph, cat, "Critère d'attribution / pondération", ph.texte[:200], TROUVE, "MOYEN", cle="id_critere")
@@ -957,6 +1146,12 @@ class Analyseur:
                             + [ph.texte[m.start():m.end()] for m in champs])
                 self.ajouter(ph, "Technique & travaux", "Fiche appareil", " · ".join(morceaux), TROUVE, "INFO",
                              surligner=ph.texte[:40], cle="appareil", donnee=norm(ph.texte[:60]))
+        for m in RE_CHAMP_VIDE.finditer(ph.texte):
+            if "@" in ph.texte[max(0, m.start() - 30):m.end() + 30] or "www" in ph.texte[max(0, m.start() - 30):m.start()]:
+                continue
+            self.ajouter(ph, "Administratif & dates", "Champ du document non rempli", m.group(), A_CONFIRMER, "ÉLEVÉ",
+                         "Modèle mal complété : l'information correspondante manque (demander une clarification).",
+                         surligner=m.group(), cle="champ_vide", donnee=m.group())
         # « Le Pouvoir Adjudicateur n'a pas spécifié la durée. »
         if re.search(r"(?:pas|non)\s+(?:specifie|precise|defini|determine)e?\s+(?:la\s+)?duree|duree\s+(?:n'est\s+pas|non)\s+"
                      r"(?:specifiee|precisee|definie)", n):
@@ -1031,6 +1226,10 @@ class Analyseur:
         for r in self.res:
             if r.categorie == "Inventaire" and r.cle == "inventaire":
                 k = ("inv", r.fichier)
+            elif r.cle in DEDOUBLON_PAR_DONNEE and r.donnee:
+                k = (r.categorie, r.cle, r.donnee)  # même norme / procédure / adresse citée plusieurs fois
+            elif r.cle == "fin" and r.valeur == "voir extrait":
+                k = (r.categorie, r.element, r.valeur)
             else:
                 coeur = norm(r.extrait.split("»» ", 1)[-1].split(" ««", 1)[0])[:160]
                 k = (r.categorie, r.element, r.valeur, coeur)
@@ -1105,11 +1304,23 @@ class Analyseur:
         def ajout(rubrique, triple):
             lignes.append((rubrique, *triple))
 
-        ajout("Objet du marché", premier("id_objet"))
+        def premier_de(*cles):
+            for c in cles:
+                t = premier(c, joindre=True)
+                if t[1] != NON_TROUVE:
+                    return t
+            return NON_PRECISE, NON_TROUVE, ""
+
+        objets = [r for r in an.resultats if r.cle == "id_objet"]
+        objets.sort(key=lambda r: (r.statut != TROUVE, not RE_OBJET_METIER.search(norm(r.valeur))))
+        ajout("Objet du marché", (objets[0].valeur, objets[0].statut, objets[0].source) if objets
+              else (NON_PRECISE, NON_TROUVE, ""))
         ajout("Référence", premier("id_ref", joindre=True))
         ajout("Pouvoir adjudicateur / maître d'ouvrage", premier("id_pa"))
         ajout("Syndic / gestionnaire", premier("id_syndic"))
         ajout("Procédure", premier("id_procedure", joindre=True))
+        ajout("Montant estimé / seuil", premier("montant_estime", joindre=True))
+        ajout("Lieu d'exécution", premier("id_lieu"))
         ajout("Nombre d'ascenseurs", premier("nb_ascenseurs", joindre=True))
         fiches = [r for r in an.resultats if r.cle == "appareil"]
         exclus = [r for r in an.resultats if r.cle == "appareil_exclu"]
@@ -1127,6 +1338,9 @@ class Analyseur:
         ajout("Ouverture des offres", premier("date_ouverture", joindre=True))
         ajout("Validité de l'offre", premier("duree_validite_offre", joindre=True))
         ajout("Délai d'exécution", premier("duree_delai_execution", joindre=True))
+        ajout("Début des prestations", premier_de("date_debut_contrat", "date_debut_travaux"))
+        ajout("Durée du contrat / des prestations", premier_de("duree_duree_contrat", "duree_delai_execution"))
+        ajout("Délai de paiement", premier("duree_delai_paiement", joindre=True))
         ajout("Contacts", (str(len([r for r in an.resultats if r.cle == "contact"])) + " contact(s) détecté(s) – voir onglet Contacts",
                            TROUVE if any(r.cle == "contact" for r in an.resultats) else NON_TROUVE, ""))
         if an.maintenance_presente:
@@ -1145,6 +1359,10 @@ class Analyseur:
         elim = [r for r in an.resultats if r.cle == "eliminatoire"]
         ajout("Clauses éliminatoires", (f"{len(elim)} passage(s) – voir onglet" if elim else "aucune formule détectée",
                                         TROUVE if elim else NON_TROUVE, ""))
+        vides = [r for r in an.resultats if r.cle == "champ_vide"]
+        if vides:
+            ajout("Champs du document non remplis", (" | ".join(dict.fromkeys(r.valeur for r in vides)), A_CONFIRMER,
+                                                     vides[0].source))
         contr = [r for r in an.resultats if r.categorie == "Contradictions"]
         ajout("Contradictions", (f"{len(contr)} à clarifier" if contr else "aucune détectée", A_CONFIRMER if contr else TROUVE, ""))
         return lignes
@@ -1235,6 +1453,12 @@ class Analyseur:
                 q("MOYEN", f"Le dossier fait référence à « {r.donnee.capitalize()} » que nous ne retrouvons pas. "
                   "Pouvez-vous nous la transmettre ?", "Document cité mais absent des fichiers reçus.", r.source,
                   "Exigences ou pénalités cachées dans l'annexe manquante.")
+        vides = list(dict.fromkeys(r.valeur for r in rs if r.cle == "champ_vide"))
+        if vides:
+            src = next(r.source for r in rs if r.cle == "champ_vide")
+            q("ÉLEVÉ", "Le document contient des champs non complétés (« " + " », « ".join(vides[:4]) + " »). "
+              "Pouvez-vous nous transmettre les informations manquantes ?", "Modèle de document mal complété.", src,
+              "Offre établie sur des informations incomplètes (ex. critères d'attribution).")
         if not any(r.cle == "duree_validite_offre" for r in rs):
             q("FAIBLE", "Quel est le délai de validité des offres ?", "Non trouvé.", "", "Engagement de prix dans la durée.")
         qs.sort(key=lambda x: NIVEAUX.index(x.priorite))
@@ -1287,6 +1511,9 @@ class Analyseur:
         n = sum(1 for r in rs if r.cle == "annexe_absente")
         if n:
             al.append(("MOYEN", f"{n} document(s) cité(s) introuvable(s) dans le dossier"))
+        vides = list(dict.fromkeys(r.valeur for r in rs if r.cle == "champ_vide"))
+        if vides:
+            al.append(("ÉLEVÉ", f"{len(vides)} champ(s) du document non rempli(s) (ex. « {vides[0]} ») : information manquante"))
         al.sort(key=lambda a: NIVEAUX.index(a[0]))
         return al
 

@@ -14,7 +14,11 @@ dates:
     mots: [remise des offres, remettre son offre, remettre leur offre, remise de l'offre, dépôt des offres,
            déposer, introduction des offres, introduire, réception des offres, offres doivent parvenir,
            doit parvenir, doivent parvenir, date limite de remise, date limite de dépôt, date ultime,
-           clôture, uiterste datum, indiening, indienen, ingediend, uiterste indieningsdatum]
+           clôture, uiterste datum, indiening, indienen, ingediend, uiterste indieningsdatum,
+           offerte ontvangen, offertes ontvangen, offerte bezorgen, offerte indienen, offertes indienen, offerte moet,
+           offertes moeten, prijsofferte, indieningsdatum, uiterste datum van indiening, limiet voor indiening,
+           faire parvenir votre offre, nous faire parvenir, recevoir votre offre, remettre votre offre, remise de votre offre,
+           date de remise, date limite, limite de remise, heure limite, deadline]
   ouverture:
     libelle: "Ouverture des offres"
     categorie: "Administratif & dates"
@@ -35,7 +39,7 @@ dates:
     categorie: "Administratif & dates"
     niveau: MOYEN
     mots: [commencement des travaux, début des travaux, démarrage, ordre de commencer, aanvang der werken,
-           aanvang van de werken, start van de werken]
+           aanvang van de werken, start van de werken, aanvangsdatum der werken]
   fin_travaux:
     libelle: "Fin des travaux / réception"
     categorie: "Administratif & dates"
@@ -46,7 +50,9 @@ dates:
     categorie: "Maintenance"
     niveau: MOYEN
     mots: [prise de cours, prend cours, prenant cours, prendra cours, entrée en vigueur, début du contrat,
-           débutera, ingang, ingaan]
+           débutera, ingang, ingaan, begindatum, voorziene begindatum, aanvangsdatum, startdatum,
+           date de début, date de début prévue, date de commencement, début des prestations, aanvang van de opdracht,
+           début du marché]
   fin_contrat:
     libelle: "Fin du contrat"
     categorie: "Maintenance"
@@ -74,7 +80,7 @@ durees:
     mots: [validité, reste engagé, restent engagés, engagé par son offre, reste lié, restent liés, lié par son offre,
            liés par leur offre, gebonden, verbintenistermijn, geldigheid]
   delai_execution:
-    libelle: "Délai d'exécution des travaux"
+    libelle: "Délai d'exécution"
     categorie: "Administratif & dates"
     niveau: ÉLEVÉ
     mots: [délai d'exécution, délai de réalisation, durée des travaux, durée du chantier, uitvoeringstermijn,
@@ -84,7 +90,8 @@ durees:
     categorie: "Maintenance"
     niveau: MOYEN
     mots: [durée du contrat, durée du marché, conclu pour, conclu pour une durée, pour une durée de, une durée de,
-           durée totale, looptijd,
+           durée totale, looptijd, duur, durée, contractduur, pour une période de, voor een periode van,
+           voor een duur van,
            duur van de overeenkomst, duur van de opdracht]
   preavis:
     libelle: "Préavis"
@@ -100,7 +107,7 @@ durees:
     libelle: "Délai de paiement"
     categorie: "Clauses financières"
     niveau: MOYEN
-    mots: [paiement, payé, payée, betaling, betaald, facture, factuur]
+    mots: [paiement, payé, payée, payer, betaling, betaald, betalen, facture, factuur, betalingstermijn]
   garantie:
     libelle: "Période de garantie"
     categorie: "Clauses financières"
@@ -154,7 +161,7 @@ visite:
 # ---------- CONTACTS : rôle selon les mots de la phrase ----------
 contacts_roles:
   "Visite": [visite, plaatsbezoek, bezoek, bezichtiging]
-  "Questions / renseignements": [question, renseignement, information, vragen, inlichting]
+  "Questions / renseignements": [question, renseignement, information, vragen, inlichting, meer informatie, terecht bij]
   "Technique": [technique, techniques, technisch, bureau d'études, studiebureau, ingénieur]
   "Administratif / procédure": [administratif, administrative, procédure, administratief, aankoopdienst,
                                  service des marchés, marchés publics]
@@ -163,7 +170,7 @@ contacts_roles:
   "Auteur de projet": [auteur de projet, auteur du projet, ontwerper]
   "Contact sur site": [personne de contact principale, contact sur site, concierge, directeur, directrice,
                        infirmière, infirmier, responsable du site, conciërge]
-  "Facturation": [facturation, factures, facturatie]
+  "Facturation": [facturation, factures, facture, facturatie, factuur, boekhouding, comptabilité]
   "Helpdesk e-Procurement (plateforme)": [helpdesk, service desk, e-procurement]
 
 # ---------- CLAUSES ÉLIMINATOIRES ----------
@@ -186,7 +193,8 @@ depot:
       plateforme électronique, moyens électroniques, voie électronique, elektronische middelen]
   "Signature électronique": [signature électronique, signé électroniquement, signature qualifiée,
       elektronische handtekening, gekwalificeerde handtekening]
-  "Envoi par e-mail": [par e-mail, par courriel, par mail, per e-mail, par courrier électronique]
+  "Envoi par e-mail": [par e-mail, par courriel, par mail, per e-mail, per mail, via e-mail, via mail, par courrier électronique,
+      onderwerp van de mail, objet du mail, objet de l'e-mail, adresse e-mail, e-mailadres]
   "Dépôt papier / recommandé": [sous pli fermé, envoi recommandé, recommandé, remise en main propre,
       déposée contre accusé, sur papier, version papier, aangetekend, gesloten omslag, op papier]
 depot_interdit: [n'est pas autorisé, ne sont pas autorisés, pas autorisé, interdit, ne peut pas, ne peuvent pas,
@@ -221,7 +229,11 @@ penalites:
 # ---------- MAINTENANCE ----------
 maintenance:
   contexte: [entretien, maintenance, onderhoud, visite d'entretien, visites d'entretien, visite préventive,
-             visites préventives, onderhoudsbezoek, dépannage, contrat d'entretien, onderhoudscontract]
+             visites préventives, onderhoudsbezoek, dépannage, contrat d'entretien, onderhoudscontract, onderhoudsovereenkomst]
+  # mots qui, dans l'objet ou le titre, suffisent à dire « contrat d'entretien »
+  objet_fort: [contrat d'entretien, contrat de maintenance, contrat omnium, entretien des ascenseurs, entretien de l'ascenseur,
+               maintenance des ascenseurs, onderhoudscontract, onderhoudsovereenkomst, onderhoud van de liften,
+               onderhoud liften, onderhoud van liften, onderhoud van de lift]
   types_contrat:
     "Omnium / tous risques": [omnium, tous risques, all-in, all in, entretien complet, volledig onderhoud,
                               alle risico]
@@ -270,9 +282,11 @@ financier:
   "Cautionnement / garantie bancaire": [cautionnement, garantie bancaire, borgtocht, bankwaarborg]
   "Assurances": [assurance, assurances, responsabilité civile, rc exploitation, tous risques chantier,
                  verzekering, aansprakelijkheid]
-  "Délai / modalités de paiement": [délai de paiement, modalités de paiement, payé dans, paiement dans,
-                                    acompte, acomptes, état d'avancement, facturation, betalingstermijn,
-                                    voorschot, factuur]
+  "Délai / modalités de paiement": [délai de paiement, modalités de paiement, payé dans, paiement dans, payer dans,
+                                    acompte, acomptes, état d'avancement, betalingstermijn, betalen binnen,
+                                    betaald binnen, voorschot]
+  "Facturation électronique (Mercurius / Peppol)": [mercurius, peppol, e-factuur, elektronische facturering,
+                                    facturation électronique, facture électronique, elektronische factuur]
   "Révision des prix / indexation": [révision des prix, formule de révision, indexation, indexé,
                                      index, prijsherziening, herzieningsformule, indexering]
   "Réception provisoire / définitive": [réception provisoire, réception définitive, voorlopige oplevering,
@@ -284,9 +298,12 @@ procedures: [procédure négociée sans publication préalable, procédure négo
              préalable, procédure négociée avec publication préalable, procédure ouverte, procédure restreinte,
              procédure concurrentielle avec négociation, marché de faible montant, appel d'offres ouvert,
              adjudication, accord-cadre, openbare procedure, onderhandelingsprocedure, raamovereenkomst,
-             opdracht van beperkte waarde]
+             opdracht van beperkte waarde, marché public de faible montant, procédure négociée sans publication,
+             onderhandelingsprocedure zonder voorafgaande bekendmaking, aanvaarde factuur, facture acceptée,
+             mededingingsprocedure met onderhandeling, niet-openbare procedure]
 criteres: [critère d'attribution, critères d'attribution, critère, pondération, gunningscriterium,
-           gunningscriteria, weging]
+           gunningscriteria, weging, critères, gunningscriterium, wegingsfactor, beoordeeld op basis van,
+           évaluées sur la base, gunningscriteria]
 prix_mode: [prix global, prix forfaitaire, à forfait, forfait absolu, bordereau de prix, prix unitaires,
             quantités présumées, quantités forfaitaires, régie, globale prijs, eenheidsprijzen, vermoedelijke hoeveelheden]
 variantes_interdites: [interdit de proposer des variantes, variantes libres, aucune variante, interdit de proposer des options,

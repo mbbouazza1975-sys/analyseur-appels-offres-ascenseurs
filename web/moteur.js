@@ -23,7 +23,7 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&");
 class MC {
   constructor(mots) {
     const ms = [...new Set((mots || []).map(m => norm(String(m)).trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
-    this.re = ms.length ? new RegExp("(?<![a-z0-9])(?:" + ms.map(esc).join("|") + ")(?:e?s|e|x)?(?![a-z0-9])", "g") : null;
+    this.re = ms.length ? new RegExp("(?<![a-z0-9])(?:" + ms.map(esc).join("|") + ")(?:e?s|e|x|en)?(?![a-z0-9])", "g") : null;
   }
   cherche(n) { if (!this.re) return false; this.re.lastIndex = 0; return this.re.test(n); }
   trouve(n) { return this.re ? [...n.matchAll(this.re)] : []; }
@@ -34,18 +34,38 @@ const ABREV = /(?:\b(?:M|Mr|Mme|Mlle|Dhr|Mevr|art|Art|p|n°|tél|Tél|tel|Tel|cf
 const RE_TOC = /\.{5,}|…{2,}|(?:\. ){4,}|_{6,}|^(?:[IVX]+|\d+)(?:\.\d+)*\.?\s+[^.;:|]{3,90}?\s+\d{1,3}$|^(?:annexe|bijlage)\s+\w{1,4}\s*:.{3,80}\s\d{1,3}$/i;
 const RE_REF_LEGALE = /(?:loi|arrete royal|a\.r\.|ar|decret|ordonnance|code|directive|wet|kb|k\.b\.|koninklijk besluit|besluit)\s+(?:du|van)\s*$/;
 const RE_TITRE_SECTION = /^[^.;:!?]{2,60}$/;
+const RE_LIGNE_LIBELLE = /^[A-ZÀ-Ý][\p{L}\p{N}_'’ ()\/\-]{1,40}?\s?:(?:\s|$)/u; // « Duur: 48 maand », « Objet : »
+const RE_DEBUT_LIGNE = /^[A-ZÀ-Ý0-9«"(•\-–]/;
+// Regroupe les lignes d'un bloc en paragraphes (le texte d'un PDF n'a pas toujours de ligne vide entre eux).
+function paragraphes(lignes) {
+  if (lignes.length < 2) return lignes.length ? [lignes] : [];
+  const maxi = Math.max(...lignes.map(l => l.length)), paras = [];
+  let cour = [];
+  for (const l of lignes) {
+    if (cour.length) {
+      const prec = cour[cour.length - 1], nouveau = RE_DEBUT_LIGNE.test(l);
+      if (prec.endsWith(":") || RE_LIGNE_LIBELLE.test(l) || (nouveau && (maxi < 50 || prec.length < 0.6 * maxi))
+        || (nouveau && RE_LIGNE_LIBELLE.test(prec) && prec.length < 0.75 * maxi)) { paras.push(cour); cour = []; }
+    }
+    cour.push(l);
+  }
+  paras.push(cour);
+  return paras;
+}
+function phrasesParagraphe(lignes) {
+  const joint = lignes.join(" ").replace(/\s+/g, " ").trim();
+  const parts = joint.split(/(?<=[.;!?])\s+(?=[A-ZÀ-Ý0-9«"(•\-–])/);
+  const fusion = [];
+  for (const p of parts) { if (fusion.length && ABREV.test(fusion[fusion.length - 1])) fusion[fusion.length - 1] += " " + p; else fusion.push(p); }
+  return fusion.some(p => p.length > 600) && lignes.length > 1 ? lignes.filter(Boolean) : fusion;
+}
 function decouperPhrases(texte) {
-  texte = texte.replace(/\r/g, "").replace(/[\u00a0\u202f]/g, " ");
+  texte = texte.replace(/\r/g, "").replace(/[\u00a0\u202f]/g, " ").replace(/[\ue000-\uf8ff]/g, " "); // puces Symbol
   const phrases = [];
   for (let bloc of texte.split(/\n\s*\n/)) {
     bloc = bloc.replace(/(\w)-\n(?=[a-zà-ÿ])/g, "$1");
-    const lignes = bloc.split("\n").map(l => l.trim()).filter(Boolean);
-    if (!lignes.length) continue;
-    const joint = lignes.join(" ").replace(/\s+/g, " ").trim();
-    const parts = joint.split(/(?<=[.;!?])\s+(?=[A-ZÀ-Ý0-9«"(•\-–])/);
-    const fusion = [];
-    for (const p of parts) { if (fusion.length && ABREV.test(fusion[fusion.length - 1])) fusion[fusion.length - 1] += " " + p; else fusion.push(p); }
-    if (fusion.some(p => p.length > 600) && lignes.length > 1) phrases.push(...lignes); else phrases.push(...fusion);
+    const lignesBloc = bloc.split("\n").map(l => l.trim()).filter(Boolean);
+    for (const lignes of paragraphes(lignesBloc)) phrases.push(...phrasesParagraphe(lignes));
   }
   return phrases.map(p => p.trim()).filter(Boolean);
 }
@@ -56,7 +76,7 @@ const MOIS = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juill
   january: 1, february: 2, march: 3, june: 6, july: 7, august: 8, october: 10 };
 const RE_DATE_NUM = /(?<![\d.,\/])([0-3]?\d)\s?([\/.\-])\s?([01]?\d)\s?\2\s?(\d{4}|\d{2})(?!\d|\/|[.,]\d)/g;
 const RE_DATE_TXT = new RegExp("(?<![a-z0-9])(1er|[0-3]?\\d)\\s+(" + Object.keys(MOIS).sort((a, b) => b.length - a.length).join("|") + ")\\.?\\s+(\\d{4})(?!\\d)", "g");
-const RE_HEURE = /(?<![\d\/.,])([01]?\d|2[0-3])\s*(?:h|u|:|heures?|uur)\s*([0-5]\d)?(?![\d\/])/;
+const RE_HEURE = /(?<![\d\/.,])([01]?\d|2[0-3])\s*(?:h|u|:|heures?|uur|\.(?=[0-5]\d\s*(?:uur|u|h)\b))\s*([0-5]\d)?(?![\d\/])/;
 const NOMBRES = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12,
   quinze: 15, vingt: 20, trente: 30, quarante: 40, "quarante-cinq": 45, soixante: 60, nonante: 90, cent: 100, een: 1, twee: 2, drie: 3,
   vier: 4, vijf: 5, zes: 6, zeven: 7, acht: 8, negen: 9, tien: 10, twaalf: 12, vijftien: 15, twintig: 20, dertig: 30, zestig: 60 };
@@ -66,6 +86,7 @@ const UNITES = { jours: "jours", jour: "jours", j: "jours", jc: "jours calendrie
   annees: "ans", annee: "ans", jaar: "ans", jaren: "ans", semaines: "semaines", semaine: "semaines", weken: "semaines", week: "semaines",
   heures: "heures", heure: "heures", h: "heures", uren: "heures", uur: "heures", u: "heures", minutes: "minutes", minute: "minutes",
   min: "minutes", minuten: "minutes" };
+const UNITES_NL = new Set(["dagen", "dag", "werkdagen", "kalenderdagen", "maanden", "maand", "jaar", "jaren", "weken", "uren", "uur", "minuten"]);
 const RE_DUREE = new RegExp("(?<![a-z0-9,.])" + NUM + "\\s*(?:\\(\\s*\\d+\\s*\\)\\s*)?(" + Object.keys(UNITES).sort((a, b) => b.length - a.length).join("|")
   + ")(?![a-z0-9])(?!\\s*\\/\\s*\\d)(\\s+(?:ouvrables?|ouvres?|de calendrier|calendrier|calendaires?|consecutifs?|werkdagen))?", "g");
 const RE_MONTANT = /(?:€|EUR(?:OS?)?)\s*\d{1,3}(?:[ .]\d{3})*(?:,\d{1,2})?(?:\s*(?:HTVA|TVAC|hors TVA))?|\d{1,3}(?:[ .]\d{3})*(?:,\d{1,2})?\s*(?:€|EUR(?:OS?)?\b|euros?\b)(?:\s*(?:HTVA|TVAC|hors TVA))?|\d+(?:,\d+)?\s*%|\d+(?:,\d+)?\s*(?:pour mille|‰|o\/oo)/gi;
@@ -81,14 +102,39 @@ const RE_NOM2_VAL = new RegExp("(?:" + TITRES + "\\s+)?([A-ZÀ-Ý][\\p{L}'-]+(?:
 const RE_LIGNE_CONTACT = /^\s*(?:t[ée]l[ée]phone|t[ée]l\.?|e-?mail|courriel|gsm|fax|mobile|portable|telefoon|gsm-nummer)\s*:/i;
 const RE_REF_LBL = /(?:reference(?:\s+du\s+(?:marche|dossier))?|ref\.|n°\s*(?:du\s+)?(?:marche|dossier)|cahier\s+(?:special\s+)?des\s+charges\s+n°|csc\s*n°|bestek\s*(?:nr\.?|n°|nummer)|kenmerk|dossiernummer|dossier(?=\s*:)|marche\s+public\s+susmentionne\s*\()\s*:?\s*/g;
 const RE_REF_VAL = /([A-Z0-9][A-Za-z0-9\/._-]{2,40})/y;
-const RE_OBJET_LBL = /(?:objet\s+du\s+marche|objet\s+de\s+l'offre|objet|voorwerp\s+van\s+de\s+opdracht|betreft|concerne)\s*:\s*/g;
+const RE_OBJET_LBL = /(?:objet\s+du\s+marche|objet\s+de\s+l'offre|objet|voorwerp\s+van\s+de\s+opdracht|betreft|concerne|onderwerp|intitule(?:\s+du\s+marche)?|titel\s+van\s+de\s+opdracht|naam\s+van\s+de\s+opdracht|uit\s+te\s+schrijven\s+voor|lancer\s+un\s+marche\s+pour)\s*:\s*/g;
 const RE_PA_LBL = /(?:pouvoir\s+adjudicateur|maitre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|opdrachtgever|bouwheer)\s*:\s*/g;
 const RE_SYNDIC_LBL = /(?:syndic|gestionnaire\s+de\s+l'immeuble|syndicus)\s*:\s*/g;
-const LABELS_SEULS = { id_objet: /^\s*(?:objet\s+du\s+marche|objet|voorwerp\s+van\s+de\s+opdracht)\s*:\s*$/,
+const LABELS_SEULS = { id_objet: /^\s*(?:objet\s+du\s+marche|objet|voorwerp\s+van\s+de\s+opdracht|onderwerp|betreft|concerne|intitule)\s*:\s*$/,
   id_pa: /^\s*(?:pouvoir\s+adjudicateur|maitre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|opdrachtgever|bouwheer)\s*:\s*$/,
   id_syndic: /^\s*(?:syndic|syndicus|gestionnaire\s+de\s+l'immeuble)\s*:\s*$/ };
-const RE_ADRESSE = /(?:rue|avenue|av\.|chaussee|boulevard|bd|place|square|dreve|clos|allee|chemin|quai|straat|laan|lei|steenweg|plein|dreef)\b[^,\n|]{2,60},?\s*(?:n°\s*)?\d*\s*\w?\s*[,\-–]?\s*(?<!\d)[1-9]\d{3}\s+[a-z][a-z\-' ]{2,30}/g;
-const RE_NB_ASC = /(?<![a-z0-9])(\d{1,3}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|twee|drie|vier|vijf|zes|zeven|acht|negen|tien)\s+(?:[a-z\-']+\s+){0,2}?(ascenseurs|liften|elevateurs|monte-charges|appareils elevateurs|installations d'ascenseurs)(?![a-z])/g;
+// titre de section numéroté sans deux-points (« 1. Aanbestedende overheid »), valeur à la ligne suivante
+const LABELS_TITRES = Object.fromEntries(Object.entries(LABELS_SEULS).map(([k, re]) =>
+  [k, new RegExp("^\\s*(?:[ivx]+|\\d+)(?:\\.\\d+)*\\.?\\s+" + re.source.replace(/^\^\\s\*/, "").replace(/\\s\*:\\s\*\$$/, "") + "\\s*$")]));
+const RE_OBJET_METIER = /ascenseur|lift|elevat|monte-charge|entretien|maintenance|onderhoud|moderni|renov|remplacement|vervang|herstelling|reparation/;
+const RE_PA_FACTURE_LBL = /factu(?:re|ur)s?\b[^.]{0,60}?\b(?:adressee?s?|libellee?s?|etablie?s?|gericht|opgemaakt|op\s+naam)\s+(?:a|aan|au\s+nom\s+de|op\s+naam\s+van)\s+(?:l'|la\s+|le\s+|les\s+|de\s+|het\s+|du\s+)?/g;
+const RE_PA_VAL = /([A-ZÀ-Ý][^,;.(]{3,80})/y;
+const RE_LIEU_LBL = /(?:lieu\s+d'execution|lieux?\s+de\s+(?:la\s+)?prestations?|lieu\s+des\s+(?:travaux|prestations)|adresse\s+du\s+(?:chantier|site)|plaats\s+(?:van\s+)?uitvoering|uitvoeringsplaats|plaats\s+van\s+de\s+werken|adres\s+van\s+de\s+werf)\s*:\s*/;
+const RE_MONTANT_EST = /(?:montant\s+estim[ée]|valeur\s+estim[ée]e|estimation\s+du\s+march[ée]|budget(?:\s+estim[ée])?|geraamd\s+bedrag|raming|geschatte\s+waarde|beperkte\s+waarde|faible\s+montant)[^.\d]{0,40}?((?:<|≤|inf[ée]rieur\s+[àa]|minder\s+dan|max(?:imum)?\.?)?\s*(?:€\s*)?\d{1,3}(?:[ .]\d{3})+(?:,\d{1,2})?\s*(?:€|EUR|euros?)(?:\s*(?:HTVA|hors\s+TVA|TVAC|excl(?:usief|\.)?\s*BTW|incl(?:usief|\.)?\s*BTW))?)/i;
+const RE_CRIT_PAIRE = /(?<![a-z])(prix|prijs|qualite(?:\s+technique)?|kwaliteit|valeur\s+technique|technische\s+waarde|delai(?:\s+d'(?:execution|intervention))?|uitvoeringstermijn|interventietermijn|termijn|duurzaamheid|environnement|milieu|service\s+apres-vente|methodologie|organisation|organisatie|planning|plan\s+de\s+maintenance|onderhoudsplan)(?![a-z])[^0-9]{0,30}?(?<![\d.,])(\d{1,3})(?![\d.,\/])\s*(%|points?|punten|pts)?/g;
+const RE_CHAMP_VIDE = /\b[A-Z][a-z]+_[A-Z][A-Za-z]{2,}\d*\b|\[\s*(?:à compléter|a completer|te vervolledigen|in te vullen|invullen|xxx+|\.{3,})\s*\]|\bXXXX+\b/g;
+const RE_OFFRE = /\b(?:offres?|offertes?|soumissions?|inschrijvings?|prijsofferte|prijsvoorstel|devis)\b/;
+const RE_ECHEANCE = /au plus tard|ten laatste|uiterlijk|avant le|pour le|tot en met|limite|parvenir|deadline|\b(?:voor|avant|tegen)\s+(?:\w+dag\s+)?$/;
+const RE_PA_EST_LBL = /(?:pouvoir\s+adjudicateur|maitre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|opdrachtgever|bouwheer)\s+(?:est|is)\s+(?:la\s+|le\s+|l'|de\s+|het\s+)/g;
+const RE_PA_EST_VAL = /([A-ZÀ-Ý«][^,;.]{2,100})/y;
+const RE_OBJET_PHRASE_LBL = /(?:(?:de|deze)\s+opdracht\s+betreft|le\s+(?:present\s+)?marche\s+(?:porte\s+sur|a\s+pour\s+objet|concerne))\s+/;
+const RE_OBJET_PHRASE_VAL = /(.{10,200}?)(?:\.\s|\.?$)/y;
+const RE_ORGANISME = /^(?:commune|ville|cpas|ocmw|gemeente|stad|spf|fod|service public|federale overheidsdienst|rijksdienst|office national|region|gewest|province|provincie|intercommunale|regie|slsp|societe de logement|woonmaatschappij|sociale huisvestingsmaatschappij|acp|vme|association des coproprietaires|vereniging van mede-eigenaars|residentie|residence|zone de police|politiezone|universite|universiteit|hopital|ziekenhuis|chu|haute ecole|hogeschool)\b/;
+const RE_NB_LIBELLE = /^\s*(?:nombre\s+d'(?:ascenseurs|appareils|installations)|aantal\s+(?:liften|toestellen|installaties))\s*:?\s*$/;
+const DEDOUBLON_PAR_DONNEE = new Set(["norme", "id_procedure", "id_adresse", "id_critere", "montant_estime", "champ_vide", "id_pa", "id_objet", "nb_ascenseurs"]);
+function detecterLangue(n) {
+  const nl = (n.match(/\b(?:het|een|van|voor|wordt|worden|zijn|niet|deze|wij|uw|bij|naar)\b/g) || []).length;
+  const fr = (n.match(/\b(?:le|la|les|des|du|une|est|pour|dans|sont|aux|vous|nous|par)\b/g) || []).length;
+  if (nl + fr < 20) return "";
+  return nl >= 3 * fr ? "NL" : fr >= 3 * nl ? "FR" : "FR + NL";
+}
+const RE_ADRESSE = /(?:rue|avenue|av\.|chaussee|boulevard|bd|place|square|dreve|clos|allee|chemin|quai|[a-z\-']*(?:straat|laan|lei|steenweg|plein|dreef|kaai|markt))\b[^,\n|]{0,60}?,?\s*(?:n°\s*)?\d*\s*\w?\s*[,\-–]?\s*(?:te\s+)?(?<!\d)[1-9]\d{3}\s+[a-z][a-z\-' ]{2,30}/g;
+const RE_NB_ASC = /(?<![a-z0-9,.\/])(\d{1,3}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|twee|drie|vier|vijf|zes|zeven|acht|negen|tien)\s+(?:[a-z\-']+\s+){0,2}?(ascenseurs?|liften|lift|elevateurs|monte-charges|appareils elevateurs|installations d'ascenseurs)(?![a-z])/g;
 const RE_NORME = /\b(?:NBN\s*)?EN\s?81[-‐ ]?\d{1,3}(?:[-:+]\d+)*(?::\d{4})?|\bNBN\s?[A-Z]?\s?\d{2,5}(?:[-:]\d+)*|\b(?:A\.R\.|AR|arr[êe]t[ée] royal|K\.B\.|KB|koninklijk besluit)\s+du\s+\d{1,2}(?:er)?\s+\S+\s+\d{4}|\b(?:K\.B\.|KB|koninklijk besluit)\s+van\s+\d{1,2}\s+\S+\s+\d{4}|\b(?:directive|richtlijn)\s+20\d\d\/\d+\/(?:UE|CE|EU|EG)/gi;
 const RE_ANNEXE = /\b([Aa]nnexe|ANNEXE|[Bb]ijlage|BIJLAGE)\s+(?:n°\s*|nr\.?\s*)?([A-Z]|\d{1,2}|[IVX]{1,4})\b/g;
 const FREQ_ADJ = [["hebdomadaires?|wekelijks|chaque semaine|par semaine", 52], ["mensuel(?:le)?s?|maandelijks|chaque mois|par mois|elke maand|per maand", 12],
@@ -131,6 +177,7 @@ class Regles {
     Object.assign(this, { pen: new MC(p.mots), penNeg: new MC(p.negation), penPlafond: new MC(p.plafond), penGrave: new MC(p.grave),
       penMotifs: m(p.motifs), penSanctions: new MC(p.sanctions), penSanctionsApp: new MC(p.sanctions_application) });
     const t = b.maintenance;
+    this.mntObjet = new MC(t.objet_fort);
     Object.assign(this, { mntCtx: new MC(t.contexte), mntTypes: m(t.types_contrat), mntPerm: new MC(t.permanence), mntInclus: new MC(t.inclus),
       mntExclus: new MC(t.exclus), mntReprise: new MC(t.reprise), mntRapports: new MC(t.rapports), mntControles: new MC(t.controles),
       mntListe: new MC(t.liste_incluse), mntCaches: new MC(t.couts_caches), mntHoraires: new MC(t.contraintes_horaires),
@@ -168,7 +215,7 @@ class Analyseur {
 
   analyser(documents) {
     this.res = [];
-    const an = { documents, resultats: [], questions: [], alertes: [], synthese: [], maintenancePresente: false, nbPhrases: 0,
+    const an = { documents, resultats: [], questions: [], alertes: [], synthese: [], maintenancePresente: false, nbPhrases: 0, langue: "",
       dateAnalyse: new Date().toLocaleString("fr-BE") };
     const vus = {};
     for (const d of documents) { if (d.hash && vus[d.hash]) d.doublonDe = vus[d.hash]; else if (d.hash) vus[d.hash] = d.nom; }
@@ -184,10 +231,12 @@ class Analyseur {
     phrases.forEach((ph, k) => {
       ph.i = k; ph.ctx = phrases.slice(Math.max(0, k - 3), k).map(x => x.texte).join(" ");
       ph.prec = phrases.slice(Math.max(0, k - 5), k).map(x => x.texte).reverse();
+      ph.suiv = phrases.slice(k + 1, k + 11).map(x => x.texte);
       if (!ph.avant && k) ph.avant = phrases[k - 1].texte;
     });
     an.nbPhrases = phrases.length;
-    an.maintenancePresente = phrases.filter(ph => this.r.mntCtx.cherche(ph.n)).length >= 3;
+    an.maintenancePresente = phrases.filter(ph => this.r.mntCtx.cherche(ph.n)).length >= 3 || phrases.some(ph => this.r.mntObjet.cherche(ph.n));
+    an.langue = detecterLangue(phrases.map(ph => ph.n).join(" "));
     this.listeIncluse = 0;
     this.procedureNegociee = phrases.some(ph => ph.n.includes("negociee"));
     for (const ph of phrases) {
@@ -195,7 +244,7 @@ class Analyseur {
       this.dDates(ph); this.dDurees(ph); this.dVisite(ph); this.dContacts(ph); this.dEliminatoire(ph); this.dDepot(ph);
       this.dPenalites(ph); this.dMaintenance(ph); this.dFinancier(ph); this.dIdentification(ph); this.dTechnique(ph); this.dDivers(ph);
     }
-    this.syntheseVisite(); this.inventaire(documents, phrases); this.fusionnerContacts(); this.dedoublonner(); this.contradictions();
+    this.enTete(phrases); this.syntheseVisite(); this.inventaire(documents, phrases); this.fusionnerContacts(); this.dedoublonner(); this.contradictions();
     an.resultats = this.res;
     an.synthese = this.construireSynthese(an); an.questions = this.construireQuestions(an); an.alertes = this.construireAlertes(an);
     const ordre = Object.fromEntries(CATEGORIES.map((c, i) => [c, i]));
@@ -216,9 +265,17 @@ class Analyseur {
       const heure = h && h.index <= 12 ? `${pad(+h[1])}:${h[2] || "00"}` : "";
       const valeur = `${pad(j)}/${pad(mo)}/${a}` + (heure ? ` à ${heure}` : "");
       const iso = `${a}-${pad(mo)}-${pad(j)}`;
-      const cle = plusProche(ph.n, m.index, fin, this.r.dates);
+      let cle = plusProche(ph.n, m.index, fin, this.r.dates);
+      if (!cle && m.index < 15 && ph.avant.trimEnd().endsWith(":") && ph.avant.length < 90) { // « Indieningsdatum: » ↵ date
+        const na = norm(ph.avant.trimEnd()); cle = plusProche(na, na.length, na.length, this.r.dates, 20);
+      }
       const orig = ph.texte.slice(m.index, fin);
+      const ech = RE_ECHEANCE.exec(ph.n.slice(Math.max(0, m.index - 60), m.index));
       if (cle) { const c = this.r.dates[cle][0]; this.ajouter(ph, c.categorie, c.libelle, valeur, TROUVE, c.niveau, "", orig, "date_" + cle, iso + (heure ? " " + heure : "")); }
+      else if (RE_OFFRE.test(ph.n) && (ech || heure)) { // « offerte … ten laatste op 20/04/2026 » : remise des offres
+        const c = this.r.dates.remise_offres[0];
+        this.ajouter(ph, c.categorie, c.libelle, valeur, ech ? TROUVE : A_CONFIRMER, c.niveau, ech ? "" : "Déduit : date avec heure dans une phrase sur l'offre.", orig, "date_remise_offres", iso + (heure ? " " + heure : ""));
+      }
       else this.ajouter(ph, "Administratif & dates", "Autre date (contexte à lire)", valeur, A_CONFIRMER, "INFO", "", orig, "date_autre", iso);
     }
   }
@@ -238,7 +295,8 @@ class Analyseur {
       let statut = TROUVE, rem = "";
       if (RE_NEG.test(ph.n)) { statut = A_CONFIRMER; rem = "Phrase avec négation / exception : vérifier le sens."; }
       const orig = ph.texte.slice(m.index, fin);
-      this.ajouter(ph, c.categorie, c.libelle, orig.trim(), statut, c.niveau, rem, orig, "duree_" + cle, donnee);
+      const valeur = UNITES_NL.has(m[2]) ? `${donnee} (« ${orig.trim()} »)` : orig.trim(); // « 48 maand » → « 48 mois (« 48 maand ») »
+      this.ajouter(ph, c.categorie, c.libelle, valeur, statut, c.niveau, rem, orig, "duree_" + cle, donnee);
     }
   }
 
@@ -268,6 +326,24 @@ class Analyseur {
     if (r.visiteIns.cherche(ph.n)) rem.push("Prise de rendez-vous / inscription mentionnée.");
     if (r.eliminatoire.cherche(ph.n)) rem.push("Sanction : offre irrégulière / écartée si la visite n'est pas faite.");
     this.ajouter(ph, "Visite", "Mention de visite des lieux", classe, statut, niveau, rem.join(" "), r.visite.premier(ph.n), "visite_mention", classe);
+  }
+
+  enTete(phrases) { // organisme et titre du marché lus dans l'en-tête de la 1re page
+    const vus = new Set();
+    for (const ph of phrases) {
+      const f = ph.page.fichier;
+      if (ph.page.numero !== 1 || vus.has(f)) continue;
+      vus.add(f);
+      const premieres = phrases.filter(x => x.page.fichier === f && x.page.numero === 1).slice(0, 12);
+      const org = premieres.find(x => x.texte.length <= 120 && RE_ORGANISME.test(x.n));
+      if (org) { const v = org.texte.split(/\s+[-–]\s+|\s{3,}/)[0].trim();
+        this.ajouter(org, "Administratif & dates", "Pouvoir adjudicateur / maître d'ouvrage", v, A_CONFIRMER, "INFO", "Lu dans l'en-tête du document.", v.slice(0, 60), "id_pa", norm(v).slice(0, 60)); }
+      const titre = premieres.find(x => x.texte.length >= 15 && x.texte.length <= 200 && RE_OBJET_METIER.test(x.n)
+        && !new RegExp(RE_DATE_NUM.source).test(x.n) && !new RegExp(RE_DATE_TXT.source).test(x.n) && !x.texte.includes("@")
+        && !x.texte.trimEnd().endsWith(":") && !RE_ORGANISME.test(x.n) && !RE_LIGNE_LIBELLE.test(x.texte));
+      if (titre) { const v = titre.texte.trim();
+        this.ajouter(titre, "Administratif & dates", "Objet du marché", v, A_CONFIRMER, "INFO", "Titre lu en tête du document.", v.slice(0, 60), "id_objet", norm(v).slice(0, 60)); }
+    }
   }
 
   syntheseVisite() {
@@ -339,7 +415,7 @@ class Analyseur {
   }
 
   dDepot(ph) {
-    if (!/offre|soumission|indiening|offerte|depot|deposer|introdu/.test(ph.n)) return; // « factures par e-mail » ≠ dépôt
+    if (ph.n.includes("factu") || !/offre|soumission|indiening|offerte|depot|deposer|introdu/.test(ph.n + " " + norm(ph.avant))) return; // « factures par e-mail » ≠ dépôt
     const interdit = this.r.depotInterdit.cherche(ph.n);
     for (const [type, mc] of Object.entries(this.r.depot)) {
       const k = mc.premier(ph.n); if (!k) continue;
@@ -454,11 +530,41 @@ class Analyseur {
         const v = re.exec(ph.texte);
         if (v) { const val = v[1].replace(/^[\s:\-–]+|[\s:\-–]+$/g, ""); this.ajouter(ph, cat, el, val, TROUVE, "INFO", "", val.slice(0, 60), cle, norm(val).slice(0, 60)); continue; }
       }
-      if (ph.apres && ph.apres.length < 160 && LABELS_SEULS[cle].test(ph.n)) // libellé seul, valeur sur la ligne suivante
+      if (ph.apres && ph.apres.length < 160 && (LABELS_SEULS[cle].test(ph.n)
+        || (LABELS_TITRES[cle].test(ph.n) && /^[A-ZÀ-Ý«]/.test(ph.apres) && !ph.apres.trimEnd().endsWith(":")))) // libellé seul, valeur sur la ligne suivante
         this.ajouter(ph, cat, el, ph.apres.replace(/^[\s:\-–]+|[\s:\-–]+$/g, ""), TROUVE, "INFO", "", ph.texte.slice(0, 40), cle, norm(ph.apres).slice(0, 60));
     }
+    let m;
+    RE_PA_EST_LBL.lastIndex = 0;
+    for (const l of ph.n.matchAll(RE_PA_EST_LBL)) { RE_PA_EST_VAL.lastIndex = l.index + l[0].length; const v = RE_PA_EST_VAL.exec(ph.texte);
+      if (v) { const val = v[1].trim(); this.ajouter(ph, cat, "Pouvoir adjudicateur / maître d'ouvrage", val, TROUVE, "INFO", "", val.slice(0, 60), "id_pa", norm(val).slice(0, 60)); break; } }
+    if ((m = RE_OBJET_PHRASE_LBL.exec(ph.n))) { RE_OBJET_PHRASE_VAL.lastIndex = m.index + m[0].length; const v = RE_OBJET_PHRASE_VAL.exec(ph.texte);
+      if (v) { const val = v[1].trim(); this.ajouter(ph, cat, "Objet du marché", val, A_CONFIRMER, "INFO", "Lu dans une phrase de description du marché.", val.slice(0, 60), "id_objet", norm(val).slice(0, 60)); } }
+    if (RE_NB_LIBELLE.test(ph.n) && /^\s*\d{1,3}\s*\.?\s*$/.test(ph.apres || "")) { const nb = ph.apres.replace(/^[ .]+|[ .]+$/g, "");
+      this.ajouter(ph, "Technique & travaux", "Nombre d'ascenseurs / installations", nb, TROUVE, "MOYEN", "", ph.texte.slice(0, 40), "nb_ascenseurs", nb); }
+    for (const l of ph.n.matchAll(RE_PA_FACTURE_LBL)) { RE_PA_VAL.lastIndex = l.index + l[0].length; const v = RE_PA_VAL.exec(ph.texte);
+      if (v) { const val = v[1].trim(); this.ajouter(ph, cat, "Pouvoir adjudicateur / maître d'ouvrage", val, A_CONFIRMER, "INFO", "Déduit du destinataire des factures.", val.slice(0, 60), "id_pa", norm(val).slice(0, 60)); break; } }
+    if ((m = RE_LIEU_LBL.exec(ph.n))) {
+      const reste = ph.texte.slice(m.index + m[0].length), mv = /^(.{3,200}?)\.?$/.exec(reste);
+      if (mv) { let val = mv[1].replace(/^[\s:\-–]+|[\s:\-–]+$/g, "");
+        const adr = new RegExp(RE_ADRESSE.source);
+        if (ph.apres && adr.test(norm(ph.apres)) && ph.apres.length < 120 && !adr.test(norm(val))) val += ", " + ph.apres.trim().replace(/\.$/, "");
+        this.ajouter(ph, cat, "Lieu d'exécution", val, TROUVE, "MOYEN", "", mv[1].slice(0, 60), "id_lieu", norm(val).slice(0, 60)); }
+    }
+    if ((m = RE_MONTANT_EST.exec(ph.texte))) { const val = m[1].replace(/\s+/g, " ").trim();
+      this.ajouter(ph, cat, "Montant estimé / seuil", val, TROUVE, "MOYEN", "", m[1].trim().slice(0, 40), "montant_estime", val.replace(/\D/g, "")); }
     const k = this.r.procedures.premier(ph.n);
     if (k) this.ajouter(ph, cat, "Procédure / type de marché", k, TROUVE, "INFO", "", k, "id_procedure", k);
+    const kc = this.r.criteres.premier(ph.n);
+    if (kc) { // critères présentés en tableau : « Prijs | 100 », « Prix 60 % », « Qualité (40 points) »
+      const fen = [ph.n.slice(ph.n.indexOf(kc))];
+      for (const t of ph.suiv) { if (t.length > 120) break; fen.push(norm(t)); }
+      for (const c of fen.join(" ").matchAll(RE_CRIT_PAIRE)) {
+        const nb = parseInt(c[2], 10); if (!(nb > 0 && nb <= 100)) continue;
+        const u = c[3] || "", unite = u === "%" ? " %" : u ? " points" : " (pondération)", lib = c[1];
+        this.ajouter(ph, cat, "Critère d'attribution / pondération", `${lib[0].toUpperCase()}${lib.slice(1)} — ${nb}${unite}`, TROUVE, "MOYEN", "", kc, "id_critere", `${lib}|${nb}`);
+      }
+    }
     if (this.r.criteres.cherche(ph.n) && /%|\bpoints\b|punten/.test(ph.n) && !/^\s*(?:score|regle de trois|ponderation\s*\|)/.test(ph.n) && !RE_POINTS.test(ph.texte))
       this.ajouter(ph, cat, "Critère d'attribution / pondération", ph.texte.slice(0, 200), TROUVE, "MOYEN", "", "", "id_critere");
     for (const m of ph.n.matchAll(RE_ADRESSE)) { const o = ph.texte.slice(m.index, m.index + m[0].length).trim();
@@ -516,6 +622,11 @@ class Analyseur {
         this.ajouter(ph, "Technique & travaux", "Fiche appareil", morceaux.join(" · "), TROUVE, "INFO", "", ph.texte.slice(0, 40), "appareil", norm(ph.texte.slice(0, 60)));
       }
     }
+    for (const c of ph.texte.matchAll(RE_CHAMP_VIDE)) {
+      const e = c.index + c[0].length;
+      if (ph.texte.slice(Math.max(0, c.index - 30), e + 30).includes("@") || ph.texte.slice(Math.max(0, c.index - 30), c.index).includes("www")) continue;
+      this.ajouter(ph, "Administratif & dates", "Champ du document non rempli", c[0], A_CONFIRMER, "ÉLEVÉ", "Modèle mal complété : l'information correspondante manque (demander une clarification).", c[0], "champ_vide", c[0]);
+    }
     if (/(?:pas|non)\s+(?:specifie|precise|defini|determine)e?\s+(?:la\s+)?duree|duree\s+(?:n'est\s+pas|non)\s+(?:specifiee|precisee|definie)/.test(n))
       this.ajouter(ph, "Maintenance", "Durée du contrat", "« durée non spécifiée » (formulation du document)", A_CONFIRMER, "ÉLEVÉ", "À comparer avec la durée indiquée ailleurs.", "", "duree_non_specifiee");
     if ((k = r.prixMode.premier(n))) this.ajouter(ph, "Administratif & dates", "Mode de fixation des prix", k, TROUVE, "MOYEN", "", k, "prix_mode", k);
@@ -560,6 +671,8 @@ class Analyseur {
     for (const r of this.res) {
       let k;
       if (r.categorie === "Inventaire" && r.cle === "inventaire") k = "inv|" + r.fichier;
+      else if (DEDOUBLON_PAR_DONNEE.has(r.cle) && r.donnee) k = ["d", r.categorie, r.cle, r.donnee].join("|"); // même norme / adresse citée plusieurs fois
+      else if (r.cle === "fin" && r.valeur === "voir extrait") k = ["f", r.categorie, r.element, r.valeur].join("|");
       else { const coeur = norm((r.extrait.split("»» ")[1] || r.extrait).split(" ««")[0]).slice(0, 160); k = [r.categorie, r.element, r.valeur, coeur].join("|"); }
       if (uniques.has(k)) {
         const u = uniques.get(k), ref = r.fichier !== u.fichier ? `${r.fichier} ${r.localisation}` : r.localisation;
@@ -605,8 +718,14 @@ class Analyseur {
       return [joindre ? [...new Set(ok.map(r => r.valeur))].slice(0, 6).join(" | ") : ok[0].valeur, ok[0].statut, source(ok[0])];
     };
     const aj = (rub, t) => L.push([rub, ...t]);
-    aj("Objet du marché", premier("id_objet")); aj("Référence", premier("id_ref", true)); aj("Pouvoir adjudicateur / maître d'ouvrage", premier("id_pa"));
-    aj("Syndic / gestionnaire", premier("id_syndic")); aj("Procédure", premier("id_procedure", true)); aj("Nombre d'ascenseurs", premier("nb_ascenseurs", true));
+    const premierDe = (...cles) => { for (const c of cles) { const t = premier(c, true); if (t[1] !== NON_TROUVE) return t; } return [NON_PRECISE, NON_TROUVE, ""]; };
+    const objets = rs.filter(r => r.cle === "id_objet").map((r, i) => [r, i]);
+    objets.sort(([a, i], [b, j]) => (a.statut !== TROUVE) - (b.statut !== TROUVE) || !RE_OBJET_METIER.test(norm(a.valeur)) - !RE_OBJET_METIER.test(norm(b.valeur)) || i - j);
+    aj("Objet du marché", objets.length ? [objets[0][0].valeur, objets[0][0].statut, source(objets[0][0])] : [NON_PRECISE, NON_TROUVE, ""]);
+    aj("Référence", premier("id_ref", true)); aj("Pouvoir adjudicateur / maître d'ouvrage", premier("id_pa"));
+    aj("Syndic / gestionnaire", premier("id_syndic")); aj("Procédure", premier("id_procedure", true));
+    aj("Montant estimé / seuil", premier("montant_estime", true)); aj("Lieu d'exécution", premier("id_lieu"));
+    aj("Nombre d'ascenseurs", premier("nb_ascenseurs", true));
     const fiches = rs.filter(r => r.cle === "appareil").length, exclus = rs.filter(r => r.cle === "appareil_exclu").length;
     if (fiches || exclus) aj("Appareils décrits", [`${fiches} fiche(s) appareil` + (exclus ? ` — dont ${exclus} EXCLU(S) du marché` : ""), TROUVE, ""]);
     aj("Critères d'attribution", premier("id_critere", true)); aj("Mode de fixation des prix", premier("prix_mode", true));
@@ -614,6 +733,9 @@ class Analyseur {
     aj("Date(s) de visite", premier("date_visite", true)); aj("Attestation de visite", premier("visite_attestation"));
     aj("Date limite des questions", premier("date_questions", true)); aj("Ouverture des offres", premier("date_ouverture", true));
     aj("Validité de l'offre", premier("duree_validite_offre", true)); aj("Délai d'exécution", premier("duree_delai_execution", true));
+    aj("Début des prestations", premierDe("date_debut_contrat", "date_debut_travaux"));
+    aj("Durée du contrat / des prestations", premierDe("duree_duree_contrat", "duree_delai_execution"));
+    aj("Délai de paiement", premier("duree_delai_paiement", true));
     const nc = rs.filter(r => r.cle === "contact").length;
     aj("Contacts", [`${nc} contact(s) détecté(s) – voir onglet Contacts`, nc ? TROUVE : NON_TROUVE, ""]);
     if (an.maintenancePresente) {
@@ -627,6 +749,8 @@ class Analyseur {
     aj("Pénalités", [pens.length ? `${pens.length} clause(s) — dont ${pens.filter(p => p.donnee === "sans_plafond").length} sans plafond trouvé` : NON_PRECISE, pens.length ? TROUVE : NON_TROUVE, ""]);
     const el = rs.filter(r => r.cle === "eliminatoire").length;
     aj("Clauses éliminatoires", [el ? `${el} passage(s) – voir onglet` : "aucune formule détectée", el ? TROUVE : NON_TROUVE, ""]);
+    const vides = rs.filter(r => r.cle === "champ_vide");
+    if (vides.length) aj("Champs du document non remplis", [[...new Set(vides.map(r => r.valeur))].join(" | "), A_CONFIRMER, source(vides[0])]);
     const co = rs.filter(r => r.categorie === "Contradictions").length;
     aj("Contradictions", [co ? `${co} à clarifier` : "aucune détectée", co ? A_CONFIRMER : TROUVE, ""]);
     return L;
@@ -663,6 +787,9 @@ class Analyseur {
       if (r.categorie === "Contradictions") q(["CRITIQUE", "ÉLEVÉ"].includes(r.niveau) ? r.niveau : "MOYEN", `Les documents mentionnent des valeurs différentes pour « ${r.element} » : ${r.valeur}. Pouvez-vous confirmer la valeur applicable ?`, "Contradiction entre documents.", source(r), "Offre basée sur une mauvaise hypothèse.");
       else if (r.cle === "annexe_absente") q("MOYEN", `Le dossier fait référence à « ${r.donnee[0].toUpperCase() + r.donnee.slice(1)} » que nous ne retrouvons pas. Pouvez-vous nous la transmettre ?`, "Document cité mais absent des fichiers reçus.", source(r), "Exigences ou pénalités cachées dans l'annexe manquante.");
     }
+    const vides = [...new Set(rs.filter(r => r.cle === "champ_vide").map(r => r.valeur))];
+    if (vides.length) q("ÉLEVÉ", `Le document contient des champs non complétés (« ${vides.slice(0, 4).join(" », « ")} »). Pouvez-vous nous transmettre les informations manquantes ?`,
+      "Modèle de document mal complété.", source(rs.find(r => r.cle === "champ_vide")), "Offre établie sur des informations incomplètes (ex. critères d'attribution).");
     if (!a("duree_validite_offre")) q("FAIBLE", "Quel est le délai de validité des offres ?", "Non trouvé.", "", "Engagement de prix dans la durée.");
     return qs.sort((x, y) => NIVEAUX.indexOf(x.priorite) - NIVEAUX.indexOf(y.priorite));
   }
@@ -694,6 +821,8 @@ class Analyseur {
     if (bad.length) al.push(["CRITIQUE", "Document(s) non analysé(s) : " + bad.join(", ")]);
     n = rs.filter(r => r.cle === "annexe_absente").length;
     if (n) al.push(["MOYEN", `${n} document(s) cité(s) introuvable(s) dans le dossier`]);
+    const vides = [...new Set(rs.filter(r => r.cle === "champ_vide").map(r => r.valeur))];
+    if (vides.length) al.push(["ÉLEVÉ", `${vides.length} champ(s) du document non rempli(s) (ex. « ${vides[0]} ») : information manquante`]);
     return al.sort((x, y) => NIVEAUX.indexOf(x[0]) - NIVEAUX.indexOf(y[0]));
   }
 }

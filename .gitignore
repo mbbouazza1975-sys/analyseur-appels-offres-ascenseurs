@@ -15,3 +15,6 @@ tessdata/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Banc de parité (texte des documents comparés)
+tests/_parite_tmp/

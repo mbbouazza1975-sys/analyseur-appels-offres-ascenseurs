@@ -9,101 +9,192 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
 <style>
-/* VOICE: graphics-desk sobriety — a working instrument, findings first, nothing decorative.
-   IDEA: an engineer's tender dossier: the red "alertes" slip clipped on top, ruled findings sheets beneath.
-   PICTURE: the tool itself — drop tray + live alert slip + ruled result tabs fill the first screen.
-   COLOUR and TYPE: pale pink ground, ink, teal for action, claret for alerts; Libre Franklin 800 / 400.
-   LAYOUT: left tray (documents, analyse, exports) / right results; stacks under 900px. */
-:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--card:light-dark(#fff8f5,#271d19);--ink:light-dark(#1a1817,#f3e7e2);
---mute:light-dark(#6b5f5a,#b3a39c);--line:light-dark(#e8c9bf,#45342d);--teal:light-dark(#0d7680,#4fb7bf);--claret:light-dark(#990f3d,#ff6f93);
---ok:light-dark(#c6efce,#1f4d2b);--conf:light-dark(#ffeb9c,#5a4a10);--nt:light-dark(#ffc7ce,#5e1f28);
---crit:light-dark(#f8cbad,#6b2a14);--elev:light-dark(#fce4d6,#57301c);--moy:light-dark(#fff2cc,#4d4216);--faib:light-dark(#e2efda,#24402a)}
+/* Présentation sobre « outil métier » : fond gris très clair, texte anthracite, un seul accent (bordeaux #990f3d)
+   réservé à l'action principale, à l'onglet actif et aux alertes critiques. Typographie système, chiffres tabulaires. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f5f7,#16181c);--card:light-dark(#fff,#1e2126);--sub:light-dark(#f8f9fa,#23262c);--ink:light-dark(#1f2328,#e8eaed);
+--mute:light-dark(#57606a,#a3abb5);--line:light-dark(#dde1e6,#343840);--line2:light-dark(#eceef1,#2a2d33);
+--acc:light-dark(#990f3d,#ff7aa0);--acc-bg:light-dark(#fbeef2,#3a1823);--acc-ink:light-dark(#fff,#16181c);
+--ok:light-dark(#1d6b3a,#7fd39b);--ok-bg:light-dark(#e7f4ec,#173322);
+--conf:light-dark(#7a4a00,#f3c36b);--conf-bg:light-dark(#fff3d9,#3a2c10);
+--elev:light-dark(#8a3c00,#ffab70);--elev-bg:light-dark(#ffeedd,#3b2414);
+--moy:light-dark(#6b5600,#e6cf6a);--moy-bg:light-dark(#fbf6dc,#332d12);
+--faib:light-dark(#2d5f3f,#93cfa6);--faib-bg:light-dark(#edf5ef,#1b2c21);
+--nt:light-dark(#6a737d,#8f98a3);--nt-bg:light-dark(#f0f2f4,#2a2d33);
+--rad:8px;--sh:0 1px 2px rgba(16,24,40,.05)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Libre Franklin",system-ui,"Segoe UI",sans-serif;overflow-x:clip}
-h1{font-weight:800;font-size:clamp(26px,3.2vw,40px);line-height:1.05;margin:0;text-wrap:balance}
-header{padding:22px max(3vw,16px) 6px}header p{margin:6px 0 0;color:var(--mute);font-size:14px}
-.app{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:18px;padding:14px max(3vw,16px) 40px}
-@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
-.tray h2,.res h2{font-size:13px;font-weight:600;margin:12px 0 6px;color:var(--mute)}
-.drop{display:block;border:2px dashed var(--teal);border-radius:10px;padding:22px 12px;text-align:center;cursor:pointer;color:var(--mute);font-size:14px}
-.drop.on{background:color-mix(in srgb,var(--teal) 12%,transparent)}
-.drop b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
-#fichiers{list-style:none;margin:10px 0 0;padding:0;max-height:240px;overflow:auto;font-size:13px}
-#fichiers li{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line);padding:5px 0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1{font-weight:650;font-size:19px;line-height:1.25;margin:0;letter-spacing:-.005em}
+header{display:flex;align-items:center;gap:12px;padding:12px max(2.4vw,16px);background:var(--card);border-bottom:1px solid var(--line);border-top:3px solid var(--acc)}
+header .logo{flex:none;width:30px;height:30px;border-radius:6px;background:var(--acc);display:grid;place-items:center}
+header p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.app{display:grid;grid-template-columns:minmax(250px,300px) minmax(0,1fr);gap:20px;padding:20px max(2.4vw,16px) 48px;align-items:start}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr);gap:14px;padding-top:14px}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--rad);padding:16px;box-shadow:var(--sh)}
+.tray{position:sticky;top:16px}
+@media(max-width:900px){.tray{position:static}}
+.tray h2{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:650;margin:18px 0 8px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.tray h2:first-child{margin-top:0}
+.tray h2 i{font-style:normal;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--sub);border:1px solid var(--line);font-size:11px;color:var(--ink)}
+.drop{display:block;border:1.5px dashed #9aa3ad;border-radius:var(--rad);padding:18px 12px;text-align:center;cursor:pointer;color:var(--mute);font-size:13px;background:var(--sub);transition:border-color .15s,background .15s}
+.drop:hover,.drop.on{border-color:var(--acc);background:var(--acc-bg)}
+.drop b{display:block;color:var(--ink);font-size:14px;font-weight:600;margin-bottom:2px}
+.drop svg{display:block;margin:0 auto 6px;color:var(--mute)}
+#fichiers{list-style:none;margin:10px 0 0;padding:0;max-height:220px;overflow:auto;font-size:13px}
+#fichiers li{display:flex;justify-content:space-between;align-items:center;gap:6px;border-bottom:1px solid var(--line2);padding:4px 0}
 #fichiers li span{overflow-wrap:anywhere}
-button,.btn{font:inherit;font-size:15px;border:0;border-radius:6px;padding:10px 14px;min-height:44px;cursor:pointer;background:var(--teal);color:#fff;width:100%;margin-top:8px}
-button.sec{background:transparent;color:var(--teal);border:1px solid var(--teal)}
-button.x{width:auto;min-height:28px;padding:0 8px;margin:0;background:transparent;color:var(--claret);font-size:18px}
-button#go{background:var(--claret);font-weight:800;font-size:17px}
-button:disabled{opacity:.45;cursor:default}
-button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row2 button{margin-top:8px}
-#prog{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden;display:none}#prog i{display:block;height:100%;width:0;background:var(--claret);transition:width .2s}
-#etat{font-size:13px;color:var(--mute);margin-top:6px;min-height:1.5em}
-.small{font-size:13px;color:var(--mute)}
-#alertes{border:2px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--card);font-size:15px}
-#alertes.crit{border-color:var(--claret)}
-#alertes li{margin:3px 0;list-style:none}#alertes ul{margin:0;padding:0}
-.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:4px;white-space:nowrap}
-.n-CRITIQUE{background:var(--crit)}.n-ÉLEVÉ{background:var(--elev)}.n-MOYEN{background:var(--moy)}.n-FAIBLE{background:var(--faib)}.n-INFO{background:transparent;border:1px solid var(--line)}
-.s-TROUVÉ{background:var(--ok)}.s-À{background:var(--conf)}.s-NON{background:var(--nt)}
-.filtres{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 8px}
-.filtres input[type=search]{flex:1 1 240px;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);min-height:44px}
-.onglets{display:flex;gap:4px;overflow-x:auto;border-bottom:2px solid var(--ink);scrollbar-width:thin}
-.onglets button{width:auto;flex:none;margin:0;min-height:40px;border-radius:6px 6px 0 0;background:transparent;color:var(--ink);font-size:14px;padding:8px 11px}
-.onglets button[aria-selected=true]{background:var(--ink);color:var(--bg)}
-.panneau{background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;padding:6px 10px 12px;overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:14px}
-th{text-align:left;font-size:12px;color:var(--mute);font-weight:600;border-bottom:1px solid var(--ink);padding:6px}
-td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
-td.el{font-weight:600;width:18%}td.val{width:22%}td.ext{font-size:13px;color:var(--mute);width:32%}
-td.ext q{color:var(--ink);quotes:none;background:color-mix(in srgb,var(--teal) 10%,transparent)}
-td input{font:inherit;font-size:14px;width:100%;min-width:110px;padding:5px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--ink)}
-a.voir{color:var(--teal);cursor:pointer;font-size:13px;text-decoration:underline;white-space:nowrap}
-textarea{width:100%;min-height:220px;font:13px/1.45 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:6px;padding:8px;background:var(--card);color:var(--ink)}
-.vide{padding:24px 6px;color:var(--mute)}
-#vue{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;z-index:9;padding:2vh 2vw}
-#vue.on{display:flex}#vue .box{background:var(--card);border-radius:10px;margin:auto;width:min(980px,100%);height:96vh;display:flex;flex-direction:column;padding:12px;gap:8px}
+button,.btn{font:inherit;font-size:14px;font-weight:500;border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:38px;cursor:pointer;
+  background:var(--card);color:var(--ink);width:100%;margin-top:8px;transition:background .15s,border-color .15s}
+button:hover:not(:disabled){background:var(--sub);border-color:#b8bfc7}
+button.sec{background:var(--card)}
+button.x{width:30px;height:30px;min-height:30px;padding:0;margin:0;border:0;background:transparent;color:var(--mute);font-size:18px;line-height:1;flex:none}
+button.x:hover:not(:disabled){color:var(--acc);background:var(--acc-bg)}
+button#go{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600;font-size:15px;min-height:42px;margin-top:0}
+button#go:hover:not(:disabled){filter:brightness(1.08);background:var(--acc)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,summary:focus-visible,textarea:focus-visible,a:focus-visible,.drop:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#prog{height:4px;background:var(--line2);border-radius:2px;margin-top:10px;overflow:hidden;display:none}#prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#etat{font-size:12.5px;color:var(--mute);margin-top:6px;min-height:1.5em}
+.small{font-size:12.5px;color:var(--mute)}
+.tray .note{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line2);font-size:12px;line-height:1.45}
+/* couverture + alertes */
+.couv{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:0 0 12px;font-size:13px;color:var(--mute)}
+.couv b{color:var(--ink);font-weight:650}
+.couv .barre{flex:0 0 120px;height:6px;border-radius:3px;background:var(--line2);overflow:hidden}.couv .barre i{display:block;height:100%;background:var(--ok)}
+#alertes{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:var(--rad);padding:12px 16px;background:var(--card);font-size:14px;box-shadow:var(--sh)}
+#alertes.crit{border-left-color:var(--acc)}
+#alertes .al-tete{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+#alertes .al-tete strong{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin-right:4px}
+#alertes ul{margin:0;padding:0}
+#alertes li{list-style:none;display:grid;grid-template-columns:78px 1fr;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line2)}
+#alertes li:first-child{border-top:0}
+#alertes li.seul{display:block;color:var(--mute)}
+.tag{display:inline-block;font-size:11px;font-weight:600;line-height:1.5;padding:1px 7px;border-radius:999px;white-space:nowrap;letter-spacing:.02em;text-align:center}
+.n-CRITIQUE{background:var(--acc-bg);color:var(--acc)}.n-ÉLEVÉ{background:var(--elev-bg);color:var(--elev)}.n-MOYEN{background:var(--moy-bg);color:var(--moy)}
+.n-FAIBLE{background:var(--faib-bg);color:var(--faib)}.n-INFO{background:transparent;color:var(--mute);border:1px solid var(--line)}
+.s-TROUVÉ{background:var(--ok-bg);color:var(--ok)}.s-À{background:var(--conf-bg);color:var(--conf)}.s-NON{background:var(--nt-bg);color:var(--nt)}
+/* filtres + onglets */
+.filtres{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:16px 0 10px}
+.filtres input[type=search]{flex:1 1 240px;font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);min-height:38px}
+.filtres label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.filtres input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc)}
+.onglets{display:flex;flex-wrap:wrap;gap:0 2px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:thin;background:var(--card);border:1px solid var(--line);border-bottom-color:var(--line);border-radius:var(--rad) var(--rad) 0 0;padding:0 6px}
+.onglets button{width:auto;flex:none;margin:0;min-height:42px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--ink);font-size:13.5px;padding:8px 10px;display:inline-flex;align-items:center;gap:6px}
+.onglets button:hover:not(:disabled){background:var(--sub)}
+.onglets button[aria-selected=true]{border-bottom-color:var(--acc);font-weight:600}
+.onglets button.zero{color:var(--mute)}
+.onglets .pas{font-size:11px;font-weight:600;min-width:20px;padding:0 6px;border-radius:999px;background:var(--sub);border:1px solid var(--line);color:var(--ink);line-height:17px;text-align:center}
+.onglets button[aria-selected=true] .pas{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.onglets button.zero .pas{color:var(--nt);background:transparent}
+.panneau{background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 var(--rad) var(--rad);padding:16px;box-shadow:var(--sh)}
+.panneau h2,.panneau h3{font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:22px 0 8px}
+.panneau h2:first-child,.panneau h3:first-child{margin-top:0}
+/* tableaux */
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13.5px}
+th{position:sticky;top:0;z-index:1;text-align:left;font-size:11.5px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.03em;background:var(--sub);border-bottom:1px solid var(--line);padding:8px}
+td{border-bottom:1px solid var(--line2);padding:8px;vertical-align:top;overflow-wrap:anywhere}
+tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--sub) 70%,transparent)}
+tbody tr:hover td{background:color-mix(in srgb,var(--acc) 4%,var(--card))}
+td.el{font-weight:600;width:18%}td.val{width:22%}td.ext{font-size:12.5px;color:var(--mute);width:30%}
+td.ext q{color:var(--ink);quotes:none;background:color-mix(in srgb,#f5c400 16%,transparent);border-radius:2px}
+td input{font:inherit;font-size:13px;width:100%;min-width:110px;padding:5px 7px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink)}
+a.voir{color:var(--acc);cursor:pointer;font-size:12.5px;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+a.voir:hover{text-decoration-thickness:2px}
+textarea{width:100%;min-height:220px;font:12.5px/1.5 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--sub);color:var(--ink)}
+.vide{padding:28px 6px;color:var(--mute);text-align:center}
+/* fiche du marché */
+.fiche-tete{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;margin-bottom:12px}
+.fiche-tete h2{margin:0}
+.cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.carte{border:1px solid var(--line);border-radius:var(--rad);padding:10px 12px;background:var(--card);display:flex;flex-direction:column;gap:4px}
+.carte.large{grid-column:1/-1}
+.carte.cle{border-top:3px solid var(--acc)}
+.carte .lib{font-size:11.5px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.03em;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.carte .v{font-size:14.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.carte.large .v{font-size:15.5px}
+.carte .v2{font-size:12.5px;color:var(--mute)}
+.carte .src{font-size:12px;color:var(--mute);margin-top:auto;padding-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.carte .src a.voir{white-space:nowrap}
+.carte.nt{background:var(--sub);border-style:dashed}
+.carte.nt .v{font-weight:400;color:var(--nt);font-size:13.5px}
+.jx{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--sub);border:1px solid var(--line);color:var(--ink);white-space:nowrap}
+.jx.urg{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.jx.passe{background:var(--nt-bg);color:var(--nt);border-color:var(--line);text-decoration:line-through}
+.nti{display:inline-flex;align-items:center;gap:5px;color:var(--nt);font-size:12.5px}
+.nti svg{flex:none}
+table.liste td.el{width:30%}table.liste td.st{width:110px}table.liste td.so{width:24%}
+.ntrouve{margin-top:18px;padding:12px 14px;border:1px dashed var(--line);border-radius:var(--rad);background:var(--sub)}
+.ntrouve h3{margin:0 0 6px}
+.ntrouve ul{margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 6px}
+.ntrouve li{list-style:none;font-size:12.5px;color:var(--mute);background:var(--card);border:1px solid var(--line2);border-radius:4px;padding:1px 8px}
+/* visionneuse */
+#vue{position:fixed;inset:0;background:rgba(15,18,22,.55);display:none;z-index:9;padding:2vh 2vw}
+#vue.on{display:flex}#vue .box{background:var(--card);border-radius:10px;margin:auto;width:min(980px,100%);height:96vh;display:flex;flex-direction:column;padding:12px;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 #vue .zone{flex:1;overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
-#vue canvas{display:block;margin:auto}#vue pre{white-space:pre-wrap;padding:12px;margin:0;color:#1a1817;font:14px/1.5 "Libre Franklin",sans-serif}
+#vue canvas{display:block;margin:auto}#vue pre{white-space:pre-wrap;padding:12px;margin:0;color:#1f2328;font:14px/1.5 system-ui,"Segoe UI",sans-serif}
 #vue mark{background:#ffe600}
-#vue .nav{display:flex;gap:8px;align-items:center}#vue .nav button{width:auto;margin:0}#vue .nav span{flex:1;text-align:center;font-size:14px}
-#vue .ext{max-height:22vh;overflow:auto;font-size:13px;border-top:1px solid var(--line);padding-top:6px}
-#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:6px;font-size:14px;display:none;z-index:10;max-width:90vw}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start;width:auto!important}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
-@media(prefers-reduced-motion:reduce){#prog i{transition:none}}
+#vue .nav{display:flex;gap:8px;align-items:center}#vue .nav button{width:auto;margin:0}#vue .nav span{flex:1;text-align:center;font-size:13px}
+#vue .ext{max-height:22vh;overflow:auto;font-size:12.5px;border-top:1px solid var(--line);padding-top:6px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 16px;border-radius:6px;font-size:13.5px;display:none;z-index:10;max-width:90vw}
+/* écrans étroits : tableaux en fiches */
+@media(max-width:760px){header{padding:10px 14px}header p{display:none}h1{font-size:17px}.panneau{padding:12px}
+ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}
+ .stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start;width:auto!important;background:transparent!important}
+ .stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;white-space:normal;color:var(--mute);font-size:11.5px;text-transform:uppercase;letter-spacing:.02em}
+ .stack td:empty{display:none}
+ #alertes li{grid-template-columns:1fr;gap:2px}#alertes li .tag{justify-self:start}
+ .cartes{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
+@media(prefers-reduced-motion:reduce){#prog i,button,.drop{transition:none}}
+/* impression / PDF : fiche du marché d'abord, sans commandes */
+@media print{
+ :root{color-scheme:light}
+ body{background:#fff;font-size:11pt}
+ header{border:0;border-bottom:2px solid #990f3d;padding:0 0 6px}header .logo{display:none}
+ .tray,.filtres,.onglets,#vue,#toast,button,a.voir::after{display:none!important}
+ .app{display:block;padding:8px 0 0}
+ .res{display:flex;flex-direction:column}
+ .couv{order:0}#panneau{order:1}#alertes{order:2;margin-top:14px}
+ .card,.panneau,#alertes,.carte{box-shadow:none}
+ .panneau{border:0;padding:0}
+ th{position:static}
+ .carte,tr,#alertes li{break-inside:avoid}
+ a.voir{color:inherit;text-decoration:none}
+ td input{border:0;padding:0}
+}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <header>
-<h1>Analyseur d'appels d'offres ascenseurs</h1>
-<p>Modernisation · remplacement · contrat de maintenance — analyse par règles dans votre navigateur, sans IA, aucun document envoyé.</p>
+<span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M7.5 10l1.5-2 1.5 2M13.5 14l1.5 2 1.5-2"/></svg></span>
+<div><h1>Analyseur d'appels d'offres ascenseurs</h1>
+<p>Modernisation · remplacement · contrat de maintenance — analyse par règles dans votre navigateur, sans IA, aucun document envoyé.</p></div>
 </header>
 <div class="app">
 <aside class="tray card">
-<h2>1. Documents de l'appel d'offres</h2>
-<label class="drop" id="drop" tabindex="0"><b>Déposez les documents ici</b>PDF, Word (.doc, .docx), Excel, texte — plusieurs fichiers à la fois
+<h2><i>1</i>Documents de l'appel d'offres</h2>
+<label class="drop" id="drop" tabindex="0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg><b>Déposez les documents ici</b>ou cliquez pour parcourir — PDF, Word, Excel, texte
 <input type="file" id="fi" multiple hidden accept=".pdf,.docx,.xlsx,.xlsm,.xls,.txt,.csv,.md,.png,.jpg,.jpeg,.tif,.tiff,.doc"></label>
 <ul id="fichiers"></ul>
 <button class="sec" id="vider" hidden>Vider la liste</button>
-<h2>2. Analyse</h2>
+<h2><i>2</i>Analyse</h2>
 <button id="go" disabled>Analyser l'appel d'offres</button>
-<div id="prog"><i></i></div><div id="etat"></div>
-<h2>3. Exporter</h2>
+<div id="prog"><i></i></div><div id="etat" role="status" aria-live="polite"></div>
+<h2><i>3</i>Exporter</h2>
 <button id="bx" disabled>Rapport Excel (.xlsx)</button>
 <button id="bm" class="sec" disabled>Copier l'e-mail des questions</button>
 <button id="bh" class="sec">Enregistrer cette page (.html)</button>
-<p class="small">Les PDF scannés (images) ne sont pas lus dans cette version web : ils sont signalés « NON ANALYSÉE ». Résultats à valider en lisant les extraits.</p>
+<p class="small note">Les PDF scannés (images) ne sont pas lus dans cette version web : ils sont signalés « NON ANALYSÉE ». Résultats à valider en lisant les extraits.</p>
 </aside>
 <main class="res">
-<div id="alertes"><ul><li>Déposez les documents de l'appel d'offres puis cliquez sur « Analyser ».</li></ul></div>
+<p class="couv" id="couv" hidden></p>
+<div id="alertes"><ul><li class="seul">Déposez les documents de l'appel d'offres puis cliquez sur « Analyser ».</li></ul></div>
 <div class="filtres"><input type="search" id="filtre" placeholder="Filtrer les résultats (mot, valeur, fichier…)" aria-label="Filtrer">
 <label class="small"><input type="checkbox" id="imp"> Seulement CRITIQUE / ÉLEVÉ</label></div>
-<nav class="onglets" id="onglets" role="tablist"></nav>
-<section class="panneau" id="panneau"><p class="vide">Aucune analyse pour l'instant.</p></section>
+<nav class="onglets" id="onglets" role="tablist" aria-label="Rubriques de l'analyse"></nav>
+<section class="panneau" id="panneau" role="tabpanel"><p class="vide">Aucune analyse pour l'instant.</p></section>
 </main>
 </div>
 <div id="vue" role="dialog" aria-modal="true"><div class="box">
@@ -118,7 +209,7 @@ textarea{width:100%;min-height:220px;font:13px/1.45 ui-monospace,Consolas,monosp
 <script src="lib/mammoth.browser.min.js"></script>
 <script src="lib/xlsx.full.min.js"></script>
 <script>
-const REGLES = {"dates": {"remise_offres": {"libelle": "Date limite de remise des offres", "categorie": "Administratif & dates", "niveau": "CRITIQUE", "mots": ["remise des offres", "remettre son offre", "remettre leur offre", "remise de l'offre", "dépôt des offres", "déposer", "introduction des offres", "introduire", "réception des offres", "offres doivent parvenir", "doit parvenir", "doivent parvenir", "date limite de remise", "date limite de dépôt", "date ultime", "clôture", "uiterste datum", "indiening", "indienen", "ingediend", "uiterste indieningsdatum"]}, "ouverture": {"libelle": "Ouverture des offres", "categorie": "Administratif & dates", "niveau": "MOYEN", "mots": ["ouverture des offres", "séance d'ouverture", "ouverture", "openingszitting", "opening van de offertes"]}, "questions": {"libelle": "Date limite des questions", "categorie": "Administratif & dates", "niveau": "ÉLEVÉ", "mots": ["questions", "question", "renseignements", "demandes d'information", "vragen", "inlichtingen"]}, "visite": {"libelle": "Date / créneau de visite", "categorie": "Visite", "niveau": "CRITIQUE", "mots": ["visite", "visites", "plaatsbezoek", "plaatsbezoeken", "bezoek ter plaatse", "bezichtiging"]}, "debut_travaux": {"libelle": "Début des travaux", "categorie": "Administratif & dates", "niveau": "MOYEN", "mots": ["commencement des travaux", "début des travaux", "démarrage", "ordre de commencer", "aanvang der werken", "aanvang van de werken", "start van de werken"]}, "fin_travaux": {"libelle": "Fin des travaux / réception", "categorie": "Administratif & dates", "niveau": "MOYEN", "mots": ["achèvement", "fin des travaux", "terminés", "réception provisoire", "oplevering", "voltooiing"]}, "debut_contrat": {"libelle": "Début du contrat", "categorie": "Maintenance", "niveau": "MOYEN", "mots": ["prise de cours", "prend cours", "prenant cours", "prendra cours", "entrée en vigueur", "début du contrat", "débutera", "ingang", "ingaan"]}, "fin_contrat": {"libelle": "Fin du contrat", "categorie": "Maintenance", "niveau": "MOYEN", "mots": ["se terminant", "se terminera", "se termine", "prend fin", "prendra fin", "fin du contrat", "échéance du contrat", "eindigt", "einde van de overeenkomst"]}, "remplacement_appareil": {"libelle": "Remplacement prévu d'un appareil (fin d'entretien / indemnité de rupture ?)", "categorie": "Technique & travaux", "niveau": "ÉLEVÉ", "mots": ["remplacement de cet appareil", "remplacement de l'appareil", "remplacement est prévu", "sera remplacé", "seront remplacés", "mise hors service", "démontage", "vervanging van het toestel", "zal vervangen worden"]}, "publication": {"libelle": "Publication", "categorie": "Administratif & dates", "niveau": "INFO", "mots": ["publication", "publié", "bekendmaking"]}}, "durees": {"validite_offre": {"libelle": "Délai de validité de l'offre", "categorie": "Administratif & dates", "niveau": "MOYEN", "mots": ["validité", "reste engagé", "restent engagés", "engagé par son offre", "reste lié", "restent liés", "lié par son offre", "liés par leur offre", "gebonden", "verbintenistermijn", "geldigheid"]}, "delai_execution": {"libelle": "Délai d'exécution des travaux", "categorie": "Administratif & dates", "niveau": "ÉLEVÉ", "mots": ["délai d'exécution", "délai de réalisation", "durée des travaux", "durée du chantier", "uitvoeringstermijn", "uitvoeringsduur"]}, "duree_contrat": {"libelle": "Durée du contrat", "categorie": "Maintenance", "niveau": "MOYEN", "mots": ["durée du contrat", "durée du marché", "conclu pour", "conclu pour une durée", "pour une durée de", "une durée de", "durée totale", "looptijd", "duur van de overeenkomst", "duur van de opdracht"]}, "preavis": {"libelle": "Préavis", "categorie": "Maintenance", "niveau": "MOYEN", "mots": ["préavis", "résilier", "résiliation", "opzeg", "opzegging", "opzegtermijn"]}, "reconduction": {"libelle": "Reconduction", "categorie": "Maintenance", "niveau": "MOYEN", "mots": ["reconduction", "reconduit", "reconductible", "renouvelé", "stilzwijgend verlengd", "verlenging"]}, "delai_paiement": {"libelle": "Délai de paiement", "categorie": "Clauses financières", "niveau": "MOYEN", "mots": ["paiement", "payé", "payée", "betaling", "betaald", "facture", "factuur"]}, "garantie": {"libelle": "Période de garantie", "categorie": "Clauses financières", "niveau": "MOYEN", "mots": ["délai de garantie", "période de garantie", "garantie", "waarborgtermijn", "waarborg"]}, "desincarceration": {"libelle": "Délai de désincarcération", "categorie": "Maintenance", "niveau": "CRITIQUE", "mots": ["désincarcération", "désincarcérer", "personnes bloquées", "personne bloquée", "personnes enfermées", "personne enfermée", "personnes coincées", "personne coincée", "présence dans l'ascenseur", "présence en cabine", "intervention d'urgence", "dépannage d'urgence", "libération", "libérer", "bevrijding", "bevrijden", "opgesloten", "ingesloten"]}, "levee_remarques": {"libelle": "Délai de levée des infractions / remarques (organisme de contrôle)", "categorie": "Maintenance", "niveau": "ÉLEVÉ", "mots": ["levée", "levées", "lever", "levée des infractions", "infractions", "observations", "remarques", "manquements", "opmerkingen", "inbreuken", "wegwerken"]}, "delai_intervention": {"libelle": "Délai d'intervention / arrivée sur place", "categorie": "Maintenance", "niveau": "ÉLEVÉ", "mots": ["délai d'intervention", "intervenir", "intervention", "arrivée sur place", "sur place", "se rendre", "dépannage", "dès l'appel", "après l'appel", "suivant l'appel", "à compter de l'appel", "réception de l'appel", "interventietijd", "interventie", "ter plaatse", "oproep"]}, "remise_service": {"libelle": "Délai de remise en service / réparation", "categorie": "Maintenance", "niveau": "ÉLEVÉ", "mots": ["remise en service", "remise en fonctionnement", "remise en état", "réparation", "réparer", "rétablissement", "herstelling", "herstellen", "terug in dienst", "panne", "storing", "defect"]}}, "visite": {"mots": ["visite des lieux", "visite du site", "visite des installations", "visite obligatoire", "visite préalable", "visite sur place", "visite technique", "visite de chantier", "visite des ascenseurs", "visiter les lieux", "visiter les installations", "attestation de visite", "certificat de visite", "plaatsbezoek", "bezoek ter plaatse", "bezichtiging", "attest van plaatsbezoek", "bewijs van plaatsbezoek"], "exclure": ["visite d'entretien", "visites d'entretien", "visite de maintenance", "visites de maintenance", "visite préventive", "visites préventives", "onderhoudsbezoek"], "facultative": ["n'est pas obligatoire", "ne sont pas obligatoires", "pas obligatoire", "non obligatoire", "facultative", "facultatif", "n'est pas requise", "niet verplicht", "vrijblijvend", "optioneel"], "obligatoire": ["obligatoire", "obligatoirement", "impérative", "impérativement", "est exigée", "est requise", "sous peine", "verplicht", "verplichte"], "recommandee": ["recommandée", "recommandé", "conseillée", "conseillé", "vivement", "aanbevolen", "aangeraden"], "attestation": ["attestation de visite", "certificat de visite", "attestation de passage", "bon de visite", "attest van plaatsbezoek", "bewijs van plaatsbezoek"], "inscription": ["rendez-vous", "s'inscrire", "inscription", "prendre contact", "contacter", "afspraak", "inschrijven"]}, "contacts_roles": {"Visite": ["visite", "plaatsbezoek", "bezoek", "bezichtiging"], "Questions / renseignements": ["question", "renseignement", "information", "vragen", "inlichting"], "Technique": ["technique", "techniques", "technisch", "bureau d'études", "studiebureau", "ingénieur"], "Administratif / procédure": ["administratif", "administrative", "procédure", "administratief", "aankoopdienst", "service des marchés", "marchés publics"], "Syndic / gestionnaire": ["syndic", "gestionnaire", "gérance", "beheerder"], "Fonctionnaire dirigeant / surveillant": ["fonctionnaire dirigeant", "surveillant", "leidend ambtenaar", "toezichthouder"], "Auteur de projet": ["auteur de projet", "auteur du projet", "ontwerper"], "Contact sur site": ["personne de contact principale", "contact sur site", "concierge", "directeur", "directrice", "infirmière", "infirmier", "responsable du site", "conciërge"], "Facturation": ["facturation", "factures", "facturatie"], "Helpdesk e-Procurement (plateforme)": ["helpdesk", "service desk", "e-procurement"]}, "eliminatoire": ["sous peine de nullité", "sous peine d'exclusion", "sous peine d'irrégularité", "sous peine de rejet", "sous peine d'être écartée", "irrégularité substantielle", "irrégularités substantielles", "sera écartée", "seront écartées", "sera rejetée", "seront rejetées", "sera déclarée irrégulière", "déclarée irrégulière", "irrecevable", "ne sera pas prise en considération", "ne seront pas prises en considération", "à peine de nullité", "op straffe van nietigheid", "substantiële onregelmatigheid", "wordt geweerd", "worden geweerd", "zal worden geweerd", "onregelmatig verklaard", "niet in aanmerking genomen"], "documents_joindre": ["joindre", "joint à l'offre", "jointe à l'offre", "joints à l'offre", "annexer à l'offre", "annexé à l'offre", "à remettre avec", "accompagné de", "accompagnée de", "fournir avec l'offre", "produire", "doit contenir", "contient obligatoirement", "bijvoegen", "toevoegen", "gevoegd bij"], "depot": {"Plateforme électronique (e-Tendering / e-Procurement)": ["e-tendering", "e-procurement", "publicprocurement", "plateforme électronique", "moyens électroniques", "voie électronique", "elektronische middelen"], "Signature électronique": ["signature électronique", "signé électroniquement", "signature qualifiée", "elektronische handtekening", "gekwalificeerde handtekening"], "Envoi par e-mail": ["par e-mail", "par courriel", "par mail", "per e-mail", "par courrier électronique"], "Dépôt papier / recommandé": ["sous pli fermé", "envoi recommandé", "recommandé", "remise en main propre", "déposée contre accusé", "sur papier", "version papier", "aangetekend", "gesloten omslag", "op papier"]}, "depot_interdit": ["n'est pas autorisé", "ne sont pas autorisés", "pas autorisé", "interdit", "ne peut pas", "ne peuvent pas", "ne répond pas", "ne sera pas accepté", "ne seront pas acceptées", "niet toegelaten", "niet toegestaan", "verboden"], "penalites": {"mots": ["pénalité", "pénalités", "amende", "amendes", "astreinte", "astreintes", "retenue", "retenues", "indemnité forfaitaire", "malus", "boete", "boetes", "straf", "straffen", "schadebeding"], "sanctions": ["sanction", "sanctions", "mesures d'office", "sancties", "ambtshalve maatregelen"], "sanctions_application": ["pourra appliquer", "pourront être appliquées", "sera appliquée", "seront appliquées", "applique", "appliquer", "appliquera", "encourt", "encourir", "sont dues", "est due", "en cas de non-respect", "en cas de manquement", "toegepast", "kan toepassen"], "negation": ["aucune pénalité", "pas de pénalité", "sans pénalité", "aucune amende", "geen boete", "geen straf"], "plafond": ["plafonné", "plafonnées", "plafonnés", "plafond", "maximum", "ne peut excéder", "ne peuvent excéder", "ne peut dépasser", "ne peuvent dépasser", "limité à", "limitées à", "max.", "met een maximum", "beperkt tot", "maximaal", "mag niet hoger"], "grave": ["résiliation", "résilier", "aux torts", "mesures d'office", "exclusion", "régie", "ambtshalve", "verbreking"], "motifs": {"Retard d'exécution": ["retard", "en retard", "achèvement", "vertraging", "laattijdig"], "Délai d'intervention / dépannage": ["intervention", "dépannage", "arrivée", "panne", "interventie", "storing"], "Désincarcération": ["désincarcération", "personnes bloquées", "bevrijding", "opgesloten"], "Indisponibilité de l'ascenseur": ["indisponibilité", "indisponible", "à l'arrêt", "hors service", "onbeschikbaar", "buiten dienst"], "Visite d'entretien non effectuée": ["visite non effectuée", "entretien non effectué", "visite manquée", "onderhoud niet"], "Rapports / documents": ["rapport", "document", "carnet", "registre", "verslag"], "Absence / réunion": ["absence", "réunion", "afwezig", "vergadering"], "Sécurité": ["sécurité", "veiligheid"], "Non-respect des délais proposés / contractuels": ["non-respect des délais", "délais proposés", "dépassement des délais", "niet naleven van de termijnen"]}}, "maintenance": {"contexte": ["entretien", "maintenance", "onderhoud", "visite d'entretien", "visites d'entretien", "visite préventive", "visites préventives", "onderhoudsbezoek", "dépannage", "contrat d'entretien", "onderhoudscontract"], "types_contrat": {"Omnium / tous risques": ["omnium", "tous risques", "all-in", "all in", "entretien complet", "volledig onderhoud", "alle risico"], "Entretien simple / de base": ["entretien simple", "contrat simple", "contrat de base", "entretien de base", "basisonderhoud", "eenvoudig onderhoud"], "Intermédiaire / partiel": ["entretien partiel", "contrat partiel", "intermédiaire", "gedeeltelijk onderhoud"]}, "permanence": ["24h/24", "24 h/24", "24h sur 24", "24 heures sur 24", "24/7", "7j/7", "7 jours sur 7", "7 j/7", "jour et nuit", "dimanches et jours fériés", "week-ends et jours fériés", "jours fériés", "permanence", "service de garde", "dag en nacht", "zon- en feestdagen", "feestdagen", "wachtdienst", "permanentie"], "inclus": ["inclus", "incluse", "inclut", "compris", "comprise", "comprend", "à charge du prestataire", "à charge de l'adjudicataire", "à charge du soumissionnaire", "sans supplément", "inbegrepen", "ten laste van de opdrachtnemer"], "exclus": ["exclu", "exclus", "exclue", "exclusion", "non compris", "non comprise", "non inclus", "en supplément", "hors contrat", "hors forfait", "facturé séparément", "à charge du propriétaire", "à charge du maître", "à charge du pouvoir adjudicateur", "uitgesloten", "niet inbegrepen", "ten laste van de eigenaar"], "reprise": ["dans l'état", "en l'état", "dans son état actuel", "état actuel", "sans réserve", "sans aucune réserve", "défauts existants", "mise en conformité", "reprise de l'installation", "reprise des installations", "in de huidige staat", "zonder voorbehoud", "in staat waarin"], "rapports": ["rapport d'intervention", "rapports d'intervention", "rapport de visite", "carnet d'entretien", "registre", "logbook", "logboek", "rapport mensuel", "rapport annuel", "rapport trimestriel", "reporting", "historique des pannes", "onderhoudsrapport", "werkbon"], "controles": ["organisme agréé", "organisme de contrôle", "sect", "contrôle périodique", "inspection périodique", "service externe pour les contrôles techniques", "analyse de risques", "keuringsorganisme", "erkende dienst", "risicoanalyse"], "liste_incluse": ["inclure dans leur prix", "inclure dans le prix", "compris dans le prix", "comprises dans le prix", "inclus dans le prix", "incluses dans le prix", "prestations minimales", "comprend notamment", "comprennent notamment", "prestations suivantes", "in de prijs inbegrepen", "omvat minstens"], "couts_caches": ["télésurveillance", "transfert des appels", "appels automatiques", "lignes téléphoniques", "ligne téléphonique", "technologie ouverte", "module gsm", "gsm", "carte sim", "abonnement télécom", "sans aucun surcoût", "sans surcoût", "sans supplément", "sans frais", "appels non justifiés", "déplacements", "nettoyage des fosses", "transport", "grosses pièces", "vidange", "remplacement des pièces", "pièces neuves et d'origine", "fiches signalétiques", "technologies non protégées", "reset", "échafaudage", "levage", "mise en conformité", "telebewaking", "zonder meerkosten"], "contraintes_horaires": ["en dehors des heures", "en dehors des plages", "plages horaires", "heures des repas", "ne pas appeler", "heures de bureau", "heures ouvrables", "uniquement entre", "interdites entre", "buiten de uren", "tijdens de kantooruren"], "rupture": ["indemnité de rupture", "rupture anticipée", "résiliation anticipée", "indemnité de résiliation", "fin anticipée", "verbrekingsvergoeding", "vroegtijdige beëindiging"], "appareil_exclu": ["n'est pas concerné", "ne sont pas concernés", "pas concerné par le présent marché", "exclu du marché", "exclus du marché", "hors marché", "ne fait pas partie", "niet betrokken", "valt buiten"]}, "financier": {"Cautionnement / garantie bancaire": ["cautionnement", "garantie bancaire", "borgtocht", "bankwaarborg"], "Assurances": ["assurance", "assurances", "responsabilité civile", "rc exploitation", "tous risques chantier", "verzekering", "aansprakelijkheid"], "Délai / modalités de paiement": ["délai de paiement", "modalités de paiement", "payé dans", "paiement dans", "acompte", "acomptes", "état d'avancement", "facturation", "betalingstermijn", "voorschot", "factuur"], "Révision des prix / indexation": ["révision des prix", "formule de révision", "indexation", "indexé", "index", "prijsherziening", "herzieningsformule", "indexering"], "Réception provisoire / définitive": ["réception provisoire", "réception définitive", "voorlopige oplevering", "definitieve oplevering"], "Retenue de garantie": ["retenue de garantie", "retenue", "inhouding"]}, "procedures": ["procédure négociée sans publication préalable", "procédure négociée directe avec publication préalable", "procédure négociée avec publication préalable", "procédure ouverte", "procédure restreinte", "procédure concurrentielle avec négociation", "marché de faible montant", "appel d'offres ouvert", "adjudication", "accord-cadre", "openbare procedure", "onderhandelingsprocedure", "raamovereenkomst", "opdracht van beperkte waarde"], "criteres": ["critère d'attribution", "critères d'attribution", "critère", "pondération", "gunningscriterium", "gunningscriteria", "weging"], "prix_mode": ["prix global", "prix forfaitaire", "à forfait", "forfait absolu", "bordereau de prix", "prix unitaires", "quantités présumées", "quantités forfaitaires", "régie", "globale prijs", "eenheidsprijzen", "vermoedelijke hoeveelheden"], "variantes_interdites": ["interdit de proposer des variantes", "variantes libres", "aucune variante", "interdit de proposer des options", "options libres", "varianten zijn niet toegelaten", "vrije varianten"], "composants": {"Machine / moteur de traction": ["machine de traction", "treuil", "moteur", "machine", "groupe de traction", "aandrijving", "motor", "machine gearless", "gearless"], "Groupe hydraulique / vérin": ["groupe hydraulique", "centrale hydraulique", "vérin", "hydraulische groep", "vijzel"], "Frein": ["frein", "rem"], "Câbles / courroies": ["câbles", "câble", "courroies", "courroie", "kabels", "staalkabels", "riemen"], "Poulies": ["poulie", "poulies", "katrol", "schijf"], "Limiteur de vitesse": ["limiteur de vitesse", "limiteur", "snelheidsbegrenzer"], "Parachute": ["parachute", "vanginrichting"], "Protection mouvements incontrôlés (UCM)": ["mouvements incontrôlés", "ucm", "ongecontroleerde beweging"], "Armoire de commande / manœuvre": ["armoire de commande", "armoire", "manœuvre", "controller", "sturing", "schakelkast", "besturing"], "Variateur de fréquence": ["variateur", "vvvf", "frequentieregelaar", "frequentiesturing"], "Portes palières": ["portes palières", "porte palière", "bordesdeuren", "overloopdeuren"], "Portes cabine": ["portes cabine", "porte cabine", "porte de cabine", "portes de cabine", "kooideuren", "kooideur"], "Opérateur de porte": ["opérateur de porte", "opérateur", "deuroperator", "deuraandrijving"], "Serrures / contacts": ["serrures", "serrure", "verrouillage", "contacts de porte", "sloten", "vergrendeling"], "Cabine (habillage, sol, plafond)": ["habillage", "décoration de cabine", "revêtement de sol", "faux plafond", "main courante", "miroir", "kooiafwerking", "kooi"], "Boutons / signalisation / afficheurs": ["boutons", "boîte à boutons", "tableau de commande", "afficheur", "afficheurs", "signalisation", "indicateur", "drukknoppen", "display", "synthèse vocale"], "Éclairage (cabine / gaine)": ["éclairage", "éclairage de gaine", "éclairage de secours", "verlichting", "noodverlichting"], "Ventilation": ["ventilation", "ventilateur", "ventilatie"], "Téléalarme / communication bidirectionnelle": ["téléalarme", "télé-alarme", "communication bidirectionnelle", "interphone", "alarmsysteem", "noodoproep", "tweewegcommunicatie"], "Détection de surcharge": ["surcharge", "pesage", "overbelasting"], "Rideau / barrière photoélectrique": ["rideau", "barrière photoélectrique", "cellule", "lichtgordijn", "fotocel"], "Accessibilité PMR (EN 81-70)": ["pmr", "personnes à mobilité réduite", "en 81-70", "toegankelijkheid", "rolstoel"], "Génie civil / maçonnerie": ["maçonnerie", "génie civil", "percement", "fosse", "gaine", "metselwerk", "schacht", "put"], "Électricité (alimentation, tableau)": ["alimentation électrique", "tableau électrique", "sectionneur", "câblage", "elektrische voeding", "bekabeling"], "Peinture / finitions": ["peinture", "schilderwerk"], "Évacuation / déchets": ["évacuation des déchets", "évacuation", "déchets", "afvoer", "afval"], "Échafaudage / moyens de levage / protections": ["échafaudage", "moyens de levage", "protection des", "stelling", "hijsmiddelen"]}, "actions": {"Remplacement": ["remplacement", "remplacer", "remplacé", "remplacée", "renouvellement", "renouveler", "vervangen", "vervanging"], "Fourniture et placement": ["fourniture", "fournir", "placement", "placer", "installation", "installer", "pose", "poser", "leveren", "plaatsen", "levering"], "Modernisation / rénovation": ["modernisation", "moderniser", "rénovation", "rénover", "mise à niveau", "modernisering", "renovatie"], "Conservation / réutilisation": ["conserver", "conservé", "conservée", "conservés", "maintenu", "maintenue", "réutiliser", "réutilisé", "récupéré", "behouden", "hergebruik"], "Mise en conformité / adaptation": ["mise en conformité", "adapter", "adaptation", "conformer", "aanpassen", "aanpassing", "conform maken"], "Contrôle / vérification": ["vérifier", "vérification", "contrôler", "contrôle", "nazicht", "controleren"]}, "obligation": ["doit", "doivent", "devra", "devront", "est demandé", "sont demandés", "est exigé", "sont exigés", "à prévoir", "obligatoire", "obligatoirement", "comprend", "comprennent", "impérativement", "moet", "moeten", "verplicht"], "option": ["en option", "option", "optionnel", "optionnelle", "facultatif", "facultative", "variante", "variantes", "poste à option", "optie", "facultatieve", "variant"], "equivalent": ["ou équivalent", "ou équivalente", "ou similaire", "of gelijkwaardig"], "marques": ["Orona", "Otis", "Schindler", "Kone", "ThyssenKrupp", "TK Elevator", "TKE", "Mitsubishi", "Fujitec", "Hitachi", "Sodimas", "Wittur", "Fermator", "Selcom", "Ziehl-Abegg", "Montanari", "Sassi", "GMV", "Bucher", "Blain", "Leistritz", "Kollmorgen", "Dynatech", "Coire", "Liftinstituut", "Vinçotte", "AIB-Vinçotte", "BTV", "Socotec", "OCB", "SGS", "Apragaz"]};
+const REGLES = {"dates": {"remise_offres": {"libelle": "Date limite de remise des offres", "categorie": "Administratif & dates", "niveau": "CRITIQUE", "mots": ["remise des offres", "remettre son offre", "remettre leur offre", "remise de l'offre", "dépôt des offres", "déposer", "introduction des offres", "introduire", "réception des offres", "offres doivent parvenir", "doit parvenir", "doivent parvenir", "date limite de remise", "date limite de dépôt", "date ultime", "clôture", "uiterste datum", "indiening", "indienen", "ingediend", "uiterste indieningsdatum", "offerte ontvangen", "offertes ontvangen", "offerte bezorgen", "offerte indienen", "offertes indienen", "offerte moet", "offertes moeten", "prijsofferte", "indieningsdatum", "uiterste datum van indiening", "limiet voor indiening", "faire parvenir votre offre", "nous faire parvenir", "recevoir votre offre", "remettre votre offre", "remise de votre offre", "date de remise", "date limite", "limite de remise", "heure limite", "deadline"]}, "ouverture": {"libelle": "Ouverture des offres", "categorie": "Administratif & dates", "niveau": "MOYEN", "mots": ["ouverture des offres", "séance d'ouverture", "ouverture", "openingszitting", "opening van de offertes"]}, "questions": {"libelle": "Date limite des questions", "categorie": "Administratif & dates", "niveau": "ÉLEVÉ", "mots": ["questions", "question", "renseignements", "demandes d'information", "vragen", "inlichtingen"]}, "visite": {"libelle": "Date / créneau de visite", "categorie": "Visite", "niveau": "CRITIQUE", "mots": ["visite", "visites", "plaatsbezoek", "plaatsbezoeken", "bezoek ter plaatse", "bezichtiging"]}, "debut_travaux": {"libelle": "Début des travaux", "categorie": "Administratif & dates", "niveau": "MOYEN", "mots": ["commencement des travaux", "début des travaux", "démarrage", "ordre de commencer", "aanvang der werken", "aanvang van de werken", "start van de werken", "aanvangsdatum der werken"]}, "fin_travaux": {"libelle": "Fin des travaux / réception", "categorie": "Administratif & dates", "niveau": "MOYEN", "mots": ["achèvement", "fin des travaux", "terminés", "réception provisoire", "oplevering", "voltooiing"]}, "debut_contrat": {"libelle": "Début du contrat", "categorie": "Maintenance", "niveau": "MOYEN", "mots": ["prise de cours", "prend cours", "prenant cours", "prendra cours", "entrée en vigueur", "début du contrat", "débutera", "ingang", "ingaan", "begindatum", "voorziene begindatum", "aanvangsdatum", "startdatum", "date de début", "date de début prévue", "date de commencement", "début des prestations", "aanvang van de opdracht", "début du marché"]}, "fin_contrat": {"libelle": "Fin du contrat", "categorie": "Maintenance", "niveau": "MOYEN", "mots": ["se terminant", "se terminera", "se termine", "prend fin", "prendra fin", "fin du contrat", "échéance du contrat", "eindigt", "einde van de overeenkomst"]}, "remplacement_appareil": {"libelle": "Remplacement prévu d'un appareil (fin d'entretien / indemnité de rupture ?)", "categorie": "Technique & travaux", "niveau": "ÉLEVÉ", "mots": ["remplacement de cet appareil", "remplacement de l'appareil", "remplacement est prévu", "sera remplacé", "seront remplacés", "mise hors service", "démontage", "vervanging van het toestel", "zal vervangen worden"]}, "publication": {"libelle": "Publication", "categorie": "Administratif & dates", "niveau": "INFO", "mots": ["publication", "publié", "bekendmaking"]}}, "durees": {"validite_offre": {"libelle": "Délai de validité de l'offre", "categorie": "Administratif & dates", "niveau": "MOYEN", "mots": ["validité", "reste engagé", "restent engagés", "engagé par son offre", "reste lié", "restent liés", "lié par son offre", "liés par leur offre", "gebonden", "verbintenistermijn", "geldigheid"]}, "delai_execution": {"libelle": "Délai d'exécution", "categorie": "Administratif & dates", "niveau": "ÉLEVÉ", "mots": ["délai d'exécution", "délai de réalisation", "durée des travaux", "durée du chantier", "uitvoeringstermijn", "uitvoeringsduur"]}, "duree_contrat": {"libelle": "Durée du contrat", "categorie": "Maintenance", "niveau": "MOYEN", "mots": ["durée du contrat", "durée du marché", "conclu pour", "conclu pour une durée", "pour une durée de", "une durée de", "durée totale", "looptijd", "duur", "durée", "contractduur", "pour une période de", "voor een periode van", "voor een duur van", "duur van de overeenkomst", "duur van de opdracht"]}, "preavis": {"libelle": "Préavis", "categorie": "Maintenance", "niveau": "MOYEN", "mots": ["préavis", "résilier", "résiliation", "opzeg", "opzegging", "opzegtermijn"]}, "reconduction": {"libelle": "Reconduction", "categorie": "Maintenance", "niveau": "MOYEN", "mots": ["reconduction", "reconduit", "reconductible", "renouvelé", "stilzwijgend verlengd", "verlenging"]}, "delai_paiement": {"libelle": "Délai de paiement", "categorie": "Clauses financières", "niveau": "MOYEN", "mots": ["paiement", "payé", "payée", "payer", "betaling", "betaald", "betalen", "facture", "factuur", "betalingstermijn"]}, "garantie": {"libelle": "Période de garantie", "categorie": "Clauses financières", "niveau": "MOYEN", "mots": ["délai de garantie", "période de garantie", "garantie", "waarborgtermijn", "waarborg"]}, "desincarceration": {"libelle": "Délai de désincarcération", "categorie": "Maintenance", "niveau": "CRITIQUE", "mots": ["désincarcération", "désincarcérer", "personnes bloquées", "personne bloquée", "personnes enfermées", "personne enfermée", "personnes coincées", "personne coincée", "présence dans l'ascenseur", "présence en cabine", "intervention d'urgence", "dépannage d'urgence", "libération", "libérer", "bevrijding", "bevrijden", "opgesloten", "ingesloten"]}, "levee_remarques": {"libelle": "Délai de levée des infractions / remarques (organisme de contrôle)", "categorie": "Maintenance", "niveau": "ÉLEVÉ", "mots": ["levée", "levées", "lever", "levée des infractions", "infractions", "observations", "remarques", "manquements", "opmerkingen", "inbreuken", "wegwerken"]}, "delai_intervention": {"libelle": "Délai d'intervention / arrivée sur place", "categorie": "Maintenance", "niveau": "ÉLEVÉ", "mots": ["délai d'intervention", "intervenir", "intervention", "arrivée sur place", "sur place", "se rendre", "dépannage", "dès l'appel", "après l'appel", "suivant l'appel", "à compter de l'appel", "réception de l'appel", "interventietijd", "interventie", "ter plaatse", "oproep"]}, "remise_service": {"libelle": "Délai de remise en service / réparation", "categorie": "Maintenance", "niveau": "ÉLEVÉ", "mots": ["remise en service", "remise en fonctionnement", "remise en état", "réparation", "réparer", "rétablissement", "herstelling", "herstellen", "terug in dienst", "panne", "storing", "defect"]}}, "visite": {"mots": ["visite des lieux", "visite du site", "visite des installations", "visite obligatoire", "visite préalable", "visite sur place", "visite technique", "visite de chantier", "visite des ascenseurs", "visiter les lieux", "visiter les installations", "attestation de visite", "certificat de visite", "plaatsbezoek", "bezoek ter plaatse", "bezichtiging", "attest van plaatsbezoek", "bewijs van plaatsbezoek"], "exclure": ["visite d'entretien", "visites d'entretien", "visite de maintenance", "visites de maintenance", "visite préventive", "visites préventives", "onderhoudsbezoek"], "facultative": ["n'est pas obligatoire", "ne sont pas obligatoires", "pas obligatoire", "non obligatoire", "facultative", "facultatif", "n'est pas requise", "niet verplicht", "vrijblijvend", "optioneel"], "obligatoire": ["obligatoire", "obligatoirement", "impérative", "impérativement", "est exigée", "est requise", "sous peine", "verplicht", "verplichte"], "recommandee": ["recommandée", "recommandé", "conseillée", "conseillé", "vivement", "aanbevolen", "aangeraden"], "attestation": ["attestation de visite", "certificat de visite", "attestation de passage", "bon de visite", "attest van plaatsbezoek", "bewijs van plaatsbezoek"], "inscription": ["rendez-vous", "s'inscrire", "inscription", "prendre contact", "contacter", "afspraak", "inschrijven"]}, "contacts_roles": {"Visite": ["visite", "plaatsbezoek", "bezoek", "bezichtiging"], "Questions / renseignements": ["question", "renseignement", "information", "vragen", "inlichting", "meer informatie", "terecht bij"], "Technique": ["technique", "techniques", "technisch", "bureau d'études", "studiebureau", "ingénieur"], "Administratif / procédure": ["administratif", "administrative", "procédure", "administratief", "aankoopdienst", "service des marchés", "marchés publics"], "Syndic / gestionnaire": ["syndic", "gestionnaire", "gérance", "beheerder"], "Fonctionnaire dirigeant / surveillant": ["fonctionnaire dirigeant", "surveillant", "leidend ambtenaar", "toezichthouder"], "Auteur de projet": ["auteur de projet", "auteur du projet", "ontwerper"], "Contact sur site": ["personne de contact principale", "contact sur site", "concierge", "directeur", "directrice", "infirmière", "infirmier", "responsable du site", "conciërge"], "Facturation": ["facturation", "factures", "facture", "facturatie", "factuur", "boekhouding", "comptabilité"], "Helpdesk e-Procurement (plateforme)": ["helpdesk", "service desk", "e-procurement"]}, "eliminatoire": ["sous peine de nullité", "sous peine d'exclusion", "sous peine d'irrégularité", "sous peine de rejet", "sous peine d'être écartée", "irrégularité substantielle", "irrégularités substantielles", "sera écartée", "seront écartées", "sera rejetée", "seront rejetées", "sera déclarée irrégulière", "déclarée irrégulière", "irrecevable", "ne sera pas prise en considération", "ne seront pas prises en considération", "à peine de nullité", "op straffe van nietigheid", "substantiële onregelmatigheid", "wordt geweerd", "worden geweerd", "zal worden geweerd", "onregelmatig verklaard", "niet in aanmerking genomen"], "documents_joindre": ["joindre", "joint à l'offre", "jointe à l'offre", "joints à l'offre", "annexer à l'offre", "annexé à l'offre", "à remettre avec", "accompagné de", "accompagnée de", "fournir avec l'offre", "produire", "doit contenir", "contient obligatoirement", "bijvoegen", "toevoegen", "gevoegd bij"], "depot": {"Plateforme électronique (e-Tendering / e-Procurement)": ["e-tendering", "e-procurement", "publicprocurement", "plateforme électronique", "moyens électroniques", "voie électronique", "elektronische middelen"], "Signature électronique": ["signature électronique", "signé électroniquement", "signature qualifiée", "elektronische handtekening", "gekwalificeerde handtekening"], "Envoi par e-mail": ["par e-mail", "par courriel", "par mail", "per e-mail", "per mail", "via e-mail", "via mail", "par courrier électronique", "onderwerp van de mail", "objet du mail", "objet de l'e-mail", "adresse e-mail", "e-mailadres"], "Dépôt papier / recommandé": ["sous pli fermé", "envoi recommandé", "recommandé", "remise en main propre", "déposée contre accusé", "sur papier", "version papier", "aangetekend", "gesloten omslag", "op papier"]}, "depot_interdit": ["n'est pas autorisé", "ne sont pas autorisés", "pas autorisé", "interdit", "ne peut pas", "ne peuvent pas", "ne répond pas", "ne sera pas accepté", "ne seront pas acceptées", "niet toegelaten", "niet toegestaan", "verboden"], "penalites": {"mots": ["pénalité", "pénalités", "amende", "amendes", "astreinte", "astreintes", "retenue", "retenues", "indemnité forfaitaire", "malus", "boete", "boetes", "straf", "straffen", "schadebeding"], "sanctions": ["sanction", "sanctions", "mesures d'office", "sancties", "ambtshalve maatregelen"], "sanctions_application": ["pourra appliquer", "pourront être appliquées", "sera appliquée", "seront appliquées", "applique", "appliquer", "appliquera", "encourt", "encourir", "sont dues", "est due", "en cas de non-respect", "en cas de manquement", "toegepast", "kan toepassen"], "negation": ["aucune pénalité", "pas de pénalité", "sans pénalité", "aucune amende", "geen boete", "geen straf"], "plafond": ["plafonné", "plafonnées", "plafonnés", "plafond", "maximum", "ne peut excéder", "ne peuvent excéder", "ne peut dépasser", "ne peuvent dépasser", "limité à", "limitées à", "max.", "met een maximum", "beperkt tot", "maximaal", "mag niet hoger"], "grave": ["résiliation", "résilier", "aux torts", "mesures d'office", "exclusion", "régie", "ambtshalve", "verbreking"], "motifs": {"Retard d'exécution": ["retard", "en retard", "achèvement", "vertraging", "laattijdig"], "Délai d'intervention / dépannage": ["intervention", "dépannage", "arrivée", "panne", "interventie", "storing"], "Désincarcération": ["désincarcération", "personnes bloquées", "bevrijding", "opgesloten"], "Indisponibilité de l'ascenseur": ["indisponibilité", "indisponible", "à l'arrêt", "hors service", "onbeschikbaar", "buiten dienst"], "Visite d'entretien non effectuée": ["visite non effectuée", "entretien non effectué", "visite manquée", "onderhoud niet"], "Rapports / documents": ["rapport", "document", "carnet", "registre", "verslag"], "Absence / réunion": ["absence", "réunion", "afwezig", "vergadering"], "Sécurité": ["sécurité", "veiligheid"], "Non-respect des délais proposés / contractuels": ["non-respect des délais", "délais proposés", "dépassement des délais", "niet naleven van de termijnen"]}}, "maintenance": {"contexte": ["entretien", "maintenance", "onderhoud", "visite d'entretien", "visites d'entretien", "visite préventive", "visites préventives", "onderhoudsbezoek", "dépannage", "contrat d'entretien", "onderhoudscontract", "onderhoudsovereenkomst"], "objet_fort": ["contrat d'entretien", "contrat de maintenance", "contrat omnium", "entretien des ascenseurs", "entretien de l'ascenseur", "maintenance des ascenseurs", "onderhoudscontract", "onderhoudsovereenkomst", "onderhoud van de liften", "onderhoud liften", "onderhoud van liften", "onderhoud van de lift"], "types_contrat": {"Omnium / tous risques": ["omnium", "tous risques", "all-in", "all in", "entretien complet", "volledig onderhoud", "alle risico"], "Entretien simple / de base": ["entretien simple", "contrat simple", "contrat de base", "entretien de base", "basisonderhoud", "eenvoudig onderhoud"], "Intermédiaire / partiel": ["entretien partiel", "contrat partiel", "intermédiaire", "gedeeltelijk onderhoud"]}, "permanence": ["24h/24", "24 h/24", "24h sur 24", "24 heures sur 24", "24/7", "7j/7", "7 jours sur 7", "7 j/7", "jour et nuit", "dimanches et jours fériés", "week-ends et jours fériés", "jours fériés", "permanence", "service de garde", "dag en nacht", "zon- en feestdagen", "feestdagen", "wachtdienst", "permanentie"], "inclus": ["inclus", "incluse", "inclut", "compris", "comprise", "comprend", "à charge du prestataire", "à charge de l'adjudicataire", "à charge du soumissionnaire", "sans supplément", "inbegrepen", "ten laste van de opdrachtnemer"], "exclus": ["exclu", "exclus", "exclue", "exclusion", "non compris", "non comprise", "non inclus", "en supplément", "hors contrat", "hors forfait", "facturé séparément", "à charge du propriétaire", "à charge du maître", "à charge du pouvoir adjudicateur", "uitgesloten", "niet inbegrepen", "ten laste van de eigenaar"], "reprise": ["dans l'état", "en l'état", "dans son état actuel", "état actuel", "sans réserve", "sans aucune réserve", "défauts existants", "mise en conformité", "reprise de l'installation", "reprise des installations", "in de huidige staat", "zonder voorbehoud", "in staat waarin"], "rapports": ["rapport d'intervention", "rapports d'intervention", "rapport de visite", "carnet d'entretien", "registre", "logbook", "logboek", "rapport mensuel", "rapport annuel", "rapport trimestriel", "reporting", "historique des pannes", "onderhoudsrapport", "werkbon"], "controles": ["organisme agréé", "organisme de contrôle", "sect", "contrôle périodique", "inspection périodique", "service externe pour les contrôles techniques", "analyse de risques", "keuringsorganisme", "erkende dienst", "risicoanalyse"], "liste_incluse": ["inclure dans leur prix", "inclure dans le prix", "compris dans le prix", "comprises dans le prix", "inclus dans le prix", "incluses dans le prix", "prestations minimales", "comprend notamment", "comprennent notamment", "prestations suivantes", "in de prijs inbegrepen", "omvat minstens"], "couts_caches": ["télésurveillance", "transfert des appels", "appels automatiques", "lignes téléphoniques", "ligne téléphonique", "technologie ouverte", "module gsm", "gsm", "carte sim", "abonnement télécom", "sans aucun surcoût", "sans surcoût", "sans supplément", "sans frais", "appels non justifiés", "déplacements", "nettoyage des fosses", "transport", "grosses pièces", "vidange", "remplacement des pièces", "pièces neuves et d'origine", "fiches signalétiques", "technologies non protégées", "reset", "échafaudage", "levage", "mise en conformité", "telebewaking", "zonder meerkosten"], "contraintes_horaires": ["en dehors des heures", "en dehors des plages", "plages horaires", "heures des repas", "ne pas appeler", "heures de bureau", "heures ouvrables", "uniquement entre", "interdites entre", "buiten de uren", "tijdens de kantooruren"], "rupture": ["indemnité de rupture", "rupture anticipée", "résiliation anticipée", "indemnité de résiliation", "fin anticipée", "verbrekingsvergoeding", "vroegtijdige beëindiging"], "appareil_exclu": ["n'est pas concerné", "ne sont pas concernés", "pas concerné par le présent marché", "exclu du marché", "exclus du marché", "hors marché", "ne fait pas partie", "niet betrokken", "valt buiten"]}, "financier": {"Cautionnement / garantie bancaire": ["cautionnement", "garantie bancaire", "borgtocht", "bankwaarborg"], "Assurances": ["assurance", "assurances", "responsabilité civile", "rc exploitation", "tous risques chantier", "verzekering", "aansprakelijkheid"], "Délai / modalités de paiement": ["délai de paiement", "modalités de paiement", "payé dans", "paiement dans", "payer dans", "acompte", "acomptes", "état d'avancement", "betalingstermijn", "betalen binnen", "betaald binnen", "voorschot"], "Facturation électronique (Mercurius / Peppol)": ["mercurius", "peppol", "e-factuur", "elektronische facturering", "facturation électronique", "facture électronique", "elektronische factuur"], "Révision des prix / indexation": ["révision des prix", "formule de révision", "indexation", "indexé", "index", "prijsherziening", "herzieningsformule", "indexering"], "Réception provisoire / définitive": ["réception provisoire", "réception définitive", "voorlopige oplevering", "definitieve oplevering"], "Retenue de garantie": ["retenue de garantie", "retenue", "inhouding"]}, "procedures": ["procédure négociée sans publication préalable", "procédure négociée directe avec publication préalable", "procédure négociée avec publication préalable", "procédure ouverte", "procédure restreinte", "procédure concurrentielle avec négociation", "marché de faible montant", "appel d'offres ouvert", "adjudication", "accord-cadre", "openbare procedure", "onderhandelingsprocedure", "raamovereenkomst", "opdracht van beperkte waarde", "marché public de faible montant", "procédure négociée sans publication", "onderhandelingsprocedure zonder voorafgaande bekendmaking", "aanvaarde factuur", "facture acceptée", "mededingingsprocedure met onderhandeling", "niet-openbare procedure"], "criteres": ["critère d'attribution", "critères d'attribution", "critère", "pondération", "gunningscriterium", "gunningscriteria", "weging", "critères", "gunningscriterium", "wegingsfactor", "beoordeeld op basis van", "évaluées sur la base", "gunningscriteria"], "prix_mode": ["prix global", "prix forfaitaire", "à forfait", "forfait absolu", "bordereau de prix", "prix unitaires", "quantités présumées", "quantités forfaitaires", "régie", "globale prijs", "eenheidsprijzen", "vermoedelijke hoeveelheden"], "variantes_interdites": ["interdit de proposer des variantes", "variantes libres", "aucune variante", "interdit de proposer des options", "options libres", "varianten zijn niet toegelaten", "vrije varianten"], "composants": {"Machine / moteur de traction": ["machine de traction", "treuil", "moteur", "machine", "groupe de traction", "aandrijving", "motor", "machine gearless", "gearless"], "Groupe hydraulique / vérin": ["groupe hydraulique", "centrale hydraulique", "vérin", "hydraulische groep", "vijzel"], "Frein": ["frein", "rem"], "Câbles / courroies": ["câbles", "câble", "courroies", "courroie", "kabels", "staalkabels", "riemen"], "Poulies": ["poulie", "poulies", "katrol", "schijf"], "Limiteur de vitesse": ["limiteur de vitesse", "limiteur", "snelheidsbegrenzer"], "Parachute": ["parachute", "vanginrichting"], "Protection mouvements incontrôlés (UCM)": ["mouvements incontrôlés", "ucm", "ongecontroleerde beweging"], "Armoire de commande / manœuvre": ["armoire de commande", "armoire", "manœuvre", "controller", "sturing", "schakelkast", "besturing"], "Variateur de fréquence": ["variateur", "vvvf", "frequentieregelaar", "frequentiesturing"], "Portes palières": ["portes palières", "porte palière", "bordesdeuren", "overloopdeuren"], "Portes cabine": ["portes cabine", "porte cabine", "porte de cabine", "portes de cabine", "kooideuren", "kooideur"], "Opérateur de porte": ["opérateur de porte", "opérateur", "deuroperator", "deuraandrijving"], "Serrures / contacts": ["serrures", "serrure", "verrouillage", "contacts de porte", "sloten", "vergrendeling"], "Cabine (habillage, sol, plafond)": ["habillage", "décoration de cabine", "revêtement de sol", "faux plafond", "main courante", "miroir", "kooiafwerking", "kooi"], "Boutons / signalisation / afficheurs": ["boutons", "boîte à boutons", "tableau de commande", "afficheur", "afficheurs", "signalisation", "indicateur", "drukknoppen", "display", "synthèse vocale"], "Éclairage (cabine / gaine)": ["éclairage", "éclairage de gaine", "éclairage de secours", "verlichting", "noodverlichting"], "Ventilation": ["ventilation", "ventilateur", "ventilatie"], "Téléalarme / communication bidirectionnelle": ["téléalarme", "télé-alarme", "communication bidirectionnelle", "interphone", "alarmsysteem", "noodoproep", "tweewegcommunicatie"], "Détection de surcharge": ["surcharge", "pesage", "overbelasting"], "Rideau / barrière photoélectrique": ["rideau", "barrière photoélectrique", "cellule", "lichtgordijn", "fotocel"], "Accessibilité PMR (EN 81-70)": ["pmr", "personnes à mobilité réduite", "en 81-70", "toegankelijkheid", "rolstoel"], "Génie civil / maçonnerie": ["maçonnerie", "génie civil", "percement", "fosse", "gaine", "metselwerk", "schacht", "put"], "Électricité (alimentation, tableau)": ["alimentation électrique", "tableau électrique", "sectionneur", "câblage", "elektrische voeding", "bekabeling"], "Peinture / finitions": ["peinture", "schilderwerk"], "Évacuation / déchets": ["évacuation des déchets", "évacuation", "déchets", "afvoer", "afval"], "Échafaudage / moyens de levage / protections": ["échafaudage", "moyens de levage", "protection des", "stelling", "hijsmiddelen"]}, "actions": {"Remplacement": ["remplacement", "remplacer", "remplacé", "remplacée", "renouvellement", "renouveler", "vervangen", "vervanging"], "Fourniture et placement": ["fourniture", "fournir", "placement", "placer", "installation", "installer", "pose", "poser", "leveren", "plaatsen", "levering"], "Modernisation / rénovation": ["modernisation", "moderniser", "rénovation", "rénover", "mise à niveau", "modernisering", "renovatie"], "Conservation / réutilisation": ["conserver", "conservé", "conservée", "conservés", "maintenu", "maintenue", "réutiliser", "réutilisé", "récupéré", "behouden", "hergebruik"], "Mise en conformité / adaptation": ["mise en conformité", "adapter", "adaptation", "conformer", "aanpassen", "aanpassing", "conform maken"], "Contrôle / vérification": ["vérifier", "vérification", "contrôler", "contrôle", "nazicht", "controleren"]}, "obligation": ["doit", "doivent", "devra", "devront", "est demandé", "sont demandés", "est exigé", "sont exigés", "à prévoir", "obligatoire", "obligatoirement", "comprend", "comprennent", "impérativement", "moet", "moeten", "verplicht"], "option": ["en option", "option", "optionnel", "optionnelle", "facultatif", "facultative", "variante", "variantes", "poste à option", "optie", "facultatieve", "variant"], "equivalent": ["ou équivalent", "ou équivalente", "ou similaire", "of gelijkwaardig"], "marques": ["Orona", "Otis", "Schindler", "Kone", "ThyssenKrupp", "TK Elevator", "TKE", "Mitsubishi", "Fujitec", "Hitachi", "Sodimas", "Wittur", "Fermator", "Selcom", "Ziehl-Abegg", "Montanari", "Sassi", "GMV", "Bucher", "Blain", "Leistritz", "Kollmorgen", "Dynatech", "Coire", "Liftinstituut", "Vinçotte", "AIB-Vinçotte", "BTV", "Socotec", "OCB", "SGS", "Apragaz"]};
 /* Tender Analyzer — moteur d'analyse PAR RÈGLES (portage JS de tender_analyzer/moteur.py).
    Aucune IA, aucun envoi réseau : tout se passe dans le navigateur. */
 "use strict";
@@ -144,7 +235,7 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&");
 class MC {
   constructor(mots) {
     const ms = [...new Set((mots || []).map(m => norm(String(m)).trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
-    this.re = ms.length ? new RegExp("(?<![a-z0-9])(?:" + ms.map(esc).join("|") + ")(?:e?s|e|x)?(?![a-z0-9])", "g") : null;
+    this.re = ms.length ? new RegExp("(?<![a-z0-9])(?:" + ms.map(esc).join("|") + ")(?:e?s|e|x|en)?(?![a-z0-9])", "g") : null;
   }
   cherche(n) { if (!this.re) return false; this.re.lastIndex = 0; return this.re.test(n); }
   trouve(n) { return this.re ? [...n.matchAll(this.re)] : []; }
@@ -155,18 +246,38 @@ const ABREV = /(?:\b(?:M|Mr|Mme|Mlle|Dhr|Mevr|art|Art|p|n°|tél|Tél|tel|Tel|cf
 const RE_TOC = /\.{5,}|…{2,}|(?:\. ){4,}|_{6,}|^(?:[IVX]+|\d+)(?:\.\d+)*\.?\s+[^.;:|]{3,90}?\s+\d{1,3}$|^(?:annexe|bijlage)\s+\w{1,4}\s*:.{3,80}\s\d{1,3}$/i;
 const RE_REF_LEGALE = /(?:loi|arrete royal|a\.r\.|ar|decret|ordonnance|code|directive|wet|kb|k\.b\.|koninklijk besluit|besluit)\s+(?:du|van)\s*$/;
 const RE_TITRE_SECTION = /^[^.;:!?]{2,60}$/;
+const RE_LIGNE_LIBELLE = /^[A-ZÀ-Ý][\p{L}\p{N}_'’ ()\/\-]{1,40}?\s?:(?:\s|$)/u; // « Duur: 48 maand », « Objet : »
+const RE_DEBUT_LIGNE = /^[A-ZÀ-Ý0-9«"(•\-–]/;
+// Regroupe les lignes d'un bloc en paragraphes (le texte d'un PDF n'a pas toujours de ligne vide entre eux).
+function paragraphes(lignes) {
+  if (lignes.length < 2) return lignes.length ? [lignes] : [];
+  const maxi = Math.max(...lignes.map(l => l.length)), paras = [];
+  let cour = [];
+  for (const l of lignes) {
+    if (cour.length) {
+      const prec = cour[cour.length - 1], nouveau = RE_DEBUT_LIGNE.test(l);
+      if (prec.endsWith(":") || RE_LIGNE_LIBELLE.test(l) || (nouveau && (maxi < 50 || prec.length < 0.6 * maxi))
+        || (nouveau && RE_LIGNE_LIBELLE.test(prec) && prec.length < 0.75 * maxi)) { paras.push(cour); cour = []; }
+    }
+    cour.push(l);
+  }
+  paras.push(cour);
+  return paras;
+}
+function phrasesParagraphe(lignes) {
+  const joint = lignes.join(" ").replace(/\s+/g, " ").trim();
+  const parts = joint.split(/(?<=[.;!?])\s+(?=[A-ZÀ-Ý0-9«"(•\-–])/);
+  const fusion = [];
+  for (const p of parts) { if (fusion.length && ABREV.test(fusion[fusion.length - 1])) fusion[fusion.length - 1] += " " + p; else fusion.push(p); }
+  return fusion.some(p => p.length > 600) && lignes.length > 1 ? lignes.filter(Boolean) : fusion;
+}
 function decouperPhrases(texte) {
-  texte = texte.replace(/\r/g, "").replace(/[\u00a0\u202f]/g, " ");
+  texte = texte.replace(/\r/g, "").replace(/[\u00a0\u202f]/g, " ").replace(/[\ue000-\uf8ff]/g, " "); // puces Symbol
   const phrases = [];
   for (let bloc of texte.split(/\n\s*\n/)) {
     bloc = bloc.replace(/(\w)-\n(?=[a-zà-ÿ])/g, "$1");
-    const lignes = bloc.split("\n").map(l => l.trim()).filter(Boolean);
-    if (!lignes.length) continue;
-    const joint = lignes.join(" ").replace(/\s+/g, " ").trim();
-    const parts = joint.split(/(?<=[.;!?])\s+(?=[A-ZÀ-Ý0-9«"(•\-–])/);
-    const fusion = [];
-    for (const p of parts) { if (fusion.length && ABREV.test(fusion[fusion.length - 1])) fusion[fusion.length - 1] += " " + p; else fusion.push(p); }
-    if (fusion.some(p => p.length > 600) && lignes.length > 1) phrases.push(...lignes); else phrases.push(...fusion);
+    const lignesBloc = bloc.split("\n").map(l => l.trim()).filter(Boolean);
+    for (const lignes of paragraphes(lignesBloc)) phrases.push(...phrasesParagraphe(lignes));
   }
   return phrases.map(p => p.trim()).filter(Boolean);
 }
@@ -177,7 +288,7 @@ const MOIS = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juill
   january: 1, february: 2, march: 3, june: 6, july: 7, august: 8, october: 10 };
 const RE_DATE_NUM = /(?<![\d.,\/])([0-3]?\d)\s?([\/.\-])\s?([01]?\d)\s?\2\s?(\d{4}|\d{2})(?!\d|\/|[.,]\d)/g;
 const RE_DATE_TXT = new RegExp("(?<![a-z0-9])(1er|[0-3]?\\d)\\s+(" + Object.keys(MOIS).sort((a, b) => b.length - a.length).join("|") + ")\\.?\\s+(\\d{4})(?!\\d)", "g");
-const RE_HEURE = /(?<![\d\/.,])([01]?\d|2[0-3])\s*(?:h|u|:|heures?|uur)\s*([0-5]\d)?(?![\d\/])/;
+const RE_HEURE = /(?<![\d\/.,])([01]?\d|2[0-3])\s*(?:h|u|:|heures?|uur|\.(?=[0-5]\d\s*(?:uur|u|h)\b))\s*([0-5]\d)?(?![\d\/])/;
 const NOMBRES = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12,
   quinze: 15, vingt: 20, trente: 30, quarante: 40, "quarante-cinq": 45, soixante: 60, nonante: 90, cent: 100, een: 1, twee: 2, drie: 3,
   vier: 4, vijf: 5, zes: 6, zeven: 7, acht: 8, negen: 9, tien: 10, twaalf: 12, vijftien: 15, twintig: 20, dertig: 30, zestig: 60 };
@@ -187,6 +298,7 @@ const UNITES = { jours: "jours", jour: "jours", j: "jours", jc: "jours calendrie
   annees: "ans", annee: "ans", jaar: "ans", jaren: "ans", semaines: "semaines", semaine: "semaines", weken: "semaines", week: "semaines",
   heures: "heures", heure: "heures", h: "heures", uren: "heures", uur: "heures", u: "heures", minutes: "minutes", minute: "minutes",
   min: "minutes", minuten: "minutes" };
+const UNITES_NL = new Set(["dagen", "dag", "werkdagen", "kalenderdagen", "maanden", "maand", "jaar", "jaren", "weken", "uren", "uur", "minuten"]);
 const RE_DUREE = new RegExp("(?<![a-z0-9,.])" + NUM + "\\s*(?:\\(\\s*\\d+\\s*\\)\\s*)?(" + Object.keys(UNITES).sort((a, b) => b.length - a.length).join("|")
   + ")(?![a-z0-9])(?!\\s*\\/\\s*\\d)(\\s+(?:ouvrables?|ouvres?|de calendrier|calendrier|calendaires?|consecutifs?|werkdagen))?", "g");
 const RE_MONTANT = /(?:€|EUR(?:OS?)?)\s*\d{1,3}(?:[ .]\d{3})*(?:,\d{1,2})?(?:\s*(?:HTVA|TVAC|hors TVA))?|\d{1,3}(?:[ .]\d{3})*(?:,\d{1,2})?\s*(?:€|EUR(?:OS?)?\b|euros?\b)(?:\s*(?:HTVA|TVAC|hors TVA))?|\d+(?:,\d+)?\s*%|\d+(?:,\d+)?\s*(?:pour mille|‰|o\/oo)/gi;
@@ -202,14 +314,39 @@ const RE_NOM2_VAL = new RegExp("(?:" + TITRES + "\\s+)?([A-ZÀ-Ý][\\p{L}'-]+(?:
 const RE_LIGNE_CONTACT = /^\s*(?:t[ée]l[ée]phone|t[ée]l\.?|e-?mail|courriel|gsm|fax|mobile|portable|telefoon|gsm-nummer)\s*:/i;
 const RE_REF_LBL = /(?:reference(?:\s+du\s+(?:marche|dossier))?|ref\.|n°\s*(?:du\s+)?(?:marche|dossier)|cahier\s+(?:special\s+)?des\s+charges\s+n°|csc\s*n°|bestek\s*(?:nr\.?|n°|nummer)|kenmerk|dossiernummer|dossier(?=\s*:)|marche\s+public\s+susmentionne\s*\()\s*:?\s*/g;
 const RE_REF_VAL = /([A-Z0-9][A-Za-z0-9\/._-]{2,40})/y;
-const RE_OBJET_LBL = /(?:objet\s+du\s+marche|objet\s+de\s+l'offre|objet|voorwerp\s+van\s+de\s+opdracht|betreft|concerne)\s*:\s*/g;
+const RE_OBJET_LBL = /(?:objet\s+du\s+marche|objet\s+de\s+l'offre|objet|voorwerp\s+van\s+de\s+opdracht|betreft|concerne|onderwerp|intitule(?:\s+du\s+marche)?|titel\s+van\s+de\s+opdracht|naam\s+van\s+de\s+opdracht|uit\s+te\s+schrijven\s+voor|lancer\s+un\s+marche\s+pour)\s*:\s*/g;
 const RE_PA_LBL = /(?:pouvoir\s+adjudicateur|maitre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|opdrachtgever|bouwheer)\s*:\s*/g;
 const RE_SYNDIC_LBL = /(?:syndic|gestionnaire\s+de\s+l'immeuble|syndicus)\s*:\s*/g;
-const LABELS_SEULS = { id_objet: /^\s*(?:objet\s+du\s+marche|objet|voorwerp\s+van\s+de\s+opdracht)\s*:\s*$/,
+const LABELS_SEULS = { id_objet: /^\s*(?:objet\s+du\s+marche|objet|voorwerp\s+van\s+de\s+opdracht|onderwerp|betreft|concerne|intitule)\s*:\s*$/,
   id_pa: /^\s*(?:pouvoir\s+adjudicateur|maitre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|opdrachtgever|bouwheer)\s*:\s*$/,
   id_syndic: /^\s*(?:syndic|syndicus|gestionnaire\s+de\s+l'immeuble)\s*:\s*$/ };
-const RE_ADRESSE = /(?:rue|avenue|av\.|chaussee|boulevard|bd|place|square|dreve|clos|allee|chemin|quai|straat|laan|lei|steenweg|plein|dreef)\b[^,\n|]{2,60},?\s*(?:n°\s*)?\d*\s*\w?\s*[,\-–]?\s*(?<!\d)[1-9]\d{3}\s+[a-z][a-z\-' ]{2,30}/g;
-const RE_NB_ASC = /(?<![a-z0-9])(\d{1,3}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|twee|drie|vier|vijf|zes|zeven|acht|negen|tien)\s+(?:[a-z\-']+\s+){0,2}?(ascenseurs|liften|elevateurs|monte-charges|appareils elevateurs|installations d'ascenseurs)(?![a-z])/g;
+// titre de section numéroté sans deux-points (« 1. Aanbestedende overheid »), valeur à la ligne suivante
+const LABELS_TITRES = Object.fromEntries(Object.entries(LABELS_SEULS).map(([k, re]) =>
+  [k, new RegExp("^\\s*(?:[ivx]+|\\d+)(?:\\.\\d+)*\\.?\\s+" + re.source.replace(/^\^\\s\*/, "").replace(/\\s\*:\\s\*\$$/, "") + "\\s*$")]));
+const RE_OBJET_METIER = /ascenseur|lift|elevat|monte-charge|entretien|maintenance|onderhoud|moderni|renov|remplacement|vervang|herstelling|reparation/;
+const RE_PA_FACTURE_LBL = /factu(?:re|ur)s?\b[^.]{0,60}?\b(?:adressee?s?|libellee?s?|etablie?s?|gericht|opgemaakt|op\s+naam)\s+(?:a|aan|au\s+nom\s+de|op\s+naam\s+van)\s+(?:l'|la\s+|le\s+|les\s+|de\s+|het\s+|du\s+)?/g;
+const RE_PA_VAL = /([A-ZÀ-Ý][^,;.(]{3,80})/y;
+const RE_LIEU_LBL = /(?:lieu\s+d'execution|lieux?\s+de\s+(?:la\s+)?prestations?|lieu\s+des\s+(?:travaux|prestations)|adresse\s+du\s+(?:chantier|site)|plaats\s+(?:van\s+)?uitvoering|uitvoeringsplaats|plaats\s+van\s+de\s+werken|adres\s+van\s+de\s+werf)\s*:\s*/;
+const RE_MONTANT_EST = /(?:montant\s+estim[ée]|valeur\s+estim[ée]e|estimation\s+du\s+march[ée]|budget(?:\s+estim[ée])?|geraamd\s+bedrag|raming|geschatte\s+waarde|beperkte\s+waarde|faible\s+montant)[^.\d]{0,40}?((?:<|≤|inf[ée]rieur\s+[àa]|minder\s+dan|max(?:imum)?\.?)?\s*(?:€\s*)?\d{1,3}(?:[ .]\d{3})+(?:,\d{1,2})?\s*(?:€|EUR|euros?)(?:\s*(?:HTVA|hors\s+TVA|TVAC|excl(?:usief|\.)?\s*BTW|incl(?:usief|\.)?\s*BTW))?)/i;
+const RE_CRIT_PAIRE = /(?<![a-z])(prix|prijs|qualite(?:\s+technique)?|kwaliteit|valeur\s+technique|technische\s+waarde|delai(?:\s+d'(?:execution|intervention))?|uitvoeringstermijn|interventietermijn|termijn|duurzaamheid|environnement|milieu|service\s+apres-vente|methodologie|organisation|organisatie|planning|plan\s+de\s+maintenance|onderhoudsplan)(?![a-z])[^0-9]{0,30}?(?<![\d.,])(\d{1,3})(?![\d.,\/])\s*(%|points?|punten|pts)?/g;
+const RE_CHAMP_VIDE = /\b[A-Z][a-z]+_[A-Z][A-Za-z]{2,}\d*\b|\[\s*(?:à compléter|a completer|te vervolledigen|in te vullen|invullen|xxx+|\.{3,})\s*\]|\bXXXX+\b/g;
+const RE_OFFRE = /\b(?:offres?|offertes?|soumissions?|inschrijvings?|prijsofferte|prijsvoorstel|devis)\b/;
+const RE_ECHEANCE = /au plus tard|ten laatste|uiterlijk|avant le|pour le|tot en met|limite|parvenir|deadline|\b(?:voor|avant|tegen)\s+(?:\w+dag\s+)?$/;
+const RE_PA_EST_LBL = /(?:pouvoir\s+adjudicateur|maitre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|opdrachtgever|bouwheer)\s+(?:est|is)\s+(?:la\s+|le\s+|l'|de\s+|het\s+)/g;
+const RE_PA_EST_VAL = /([A-ZÀ-Ý«][^,;.]{2,100})/y;
+const RE_OBJET_PHRASE_LBL = /(?:(?:de|deze)\s+opdracht\s+betreft|le\s+(?:present\s+)?marche\s+(?:porte\s+sur|a\s+pour\s+objet|concerne))\s+/;
+const RE_OBJET_PHRASE_VAL = /(.{10,200}?)(?:\.\s|\.?$)/y;
+const RE_ORGANISME = /^(?:commune|ville|cpas|ocmw|gemeente|stad|spf|fod|service public|federale overheidsdienst|rijksdienst|office national|region|gewest|province|provincie|intercommunale|regie|slsp|societe de logement|woonmaatschappij|sociale huisvestingsmaatschappij|acp|vme|association des coproprietaires|vereniging van mede-eigenaars|residentie|residence|zone de police|politiezone|universite|universiteit|hopital|ziekenhuis|chu|haute ecole|hogeschool)\b/;
+const RE_NB_LIBELLE = /^\s*(?:nombre\s+d'(?:ascenseurs|appareils|installations)|aantal\s+(?:liften|toestellen|installaties))\s*:?\s*$/;
+const DEDOUBLON_PAR_DONNEE = new Set(["norme", "id_procedure", "id_adresse", "id_critere", "montant_estime", "champ_vide", "id_pa", "id_objet", "nb_ascenseurs"]);
+function detecterLangue(n) {
+  const nl = (n.match(/\b(?:het|een|van|voor|wordt|worden|zijn|niet|deze|wij|uw|bij|naar)\b/g) || []).length;
+  const fr = (n.match(/\b(?:le|la|les|des|du|une|est|pour|dans|sont|aux|vous|nous|par)\b/g) || []).length;
+  if (nl + fr < 20) return "";
+  return nl >= 3 * fr ? "NL" : fr >= 3 * nl ? "FR" : "FR + NL";
+}
+const RE_ADRESSE = /(?:rue|avenue|av\.|chaussee|boulevard|bd|place|square|dreve|clos|allee|chemin|quai|[a-z\-']*(?:straat|laan|lei|steenweg|plein|dreef|kaai|markt))\b[^,\n|]{0,60}?,?\s*(?:n°\s*)?\d*\s*\w?\s*[,\-–]?\s*(?:te\s+)?(?<!\d)[1-9]\d{3}\s+[a-z][a-z\-' ]{2,30}/g;
+const RE_NB_ASC = /(?<![a-z0-9,.\/])(\d{1,3}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|twee|drie|vier|vijf|zes|zeven|acht|negen|tien)\s+(?:[a-z\-']+\s+){0,2}?(ascenseurs?|liften|lift|elevateurs|monte-charges|appareils elevateurs|installations d'ascenseurs)(?![a-z])/g;
 const RE_NORME = /\b(?:NBN\s*)?EN\s?81[-‐ ]?\d{1,3}(?:[-:+]\d+)*(?::\d{4})?|\bNBN\s?[A-Z]?\s?\d{2,5}(?:[-:]\d+)*|\b(?:A\.R\.|AR|arr[êe]t[ée] royal|K\.B\.|KB|koninklijk besluit)\s+du\s+\d{1,2}(?:er)?\s+\S+\s+\d{4}|\b(?:K\.B\.|KB|koninklijk besluit)\s+van\s+\d{1,2}\s+\S+\s+\d{4}|\b(?:directive|richtlijn)\s+20\d\d\/\d+\/(?:UE|CE|EU|EG)/gi;
 const RE_ANNEXE = /\b([Aa]nnexe|ANNEXE|[Bb]ijlage|BIJLAGE)\s+(?:n°\s*|nr\.?\s*)?([A-Z]|\d{1,2}|[IVX]{1,4})\b/g;
 const FREQ_ADJ = [["hebdomadaires?|wekelijks|chaque semaine|par semaine", 52], ["mensuel(?:le)?s?|maandelijks|chaque mois|par mois|elke maand|per maand", 12],
@@ -252,6 +389,7 @@ class Regles {
     Object.assign(this, { pen: new MC(p.mots), penNeg: new MC(p.negation), penPlafond: new MC(p.plafond), penGrave: new MC(p.grave),
       penMotifs: m(p.motifs), penSanctions: new MC(p.sanctions), penSanctionsApp: new MC(p.sanctions_application) });
     const t = b.maintenance;
+    this.mntObjet = new MC(t.objet_fort);
     Object.assign(this, { mntCtx: new MC(t.contexte), mntTypes: m(t.types_contrat), mntPerm: new MC(t.permanence), mntInclus: new MC(t.inclus),
       mntExclus: new MC(t.exclus), mntReprise: new MC(t.reprise), mntRapports: new MC(t.rapports), mntControles: new MC(t.controles),
       mntListe: new MC(t.liste_incluse), mntCaches: new MC(t.couts_caches), mntHoraires: new MC(t.contraintes_horaires),
@@ -289,7 +427,7 @@ class Analyseur {
 
   analyser(documents) {
     this.res = [];
-    const an = { documents, resultats: [], questions: [], alertes: [], synthese: [], maintenancePresente: false, nbPhrases: 0,
+    const an = { documents, resultats: [], questions: [], alertes: [], synthese: [], maintenancePresente: false, nbPhrases: 0, langue: "",
       dateAnalyse: new Date().toLocaleString("fr-BE") };
     const vus = {};
     for (const d of documents) { if (d.hash && vus[d.hash]) d.doublonDe = vus[d.hash]; else if (d.hash) vus[d.hash] = d.nom; }
@@ -305,10 +443,12 @@ class Analyseur {
     phrases.forEach((ph, k) => {
       ph.i = k; ph.ctx = phrases.slice(Math.max(0, k - 3), k).map(x => x.texte).join(" ");
       ph.prec = phrases.slice(Math.max(0, k - 5), k).map(x => x.texte).reverse();
+      ph.suiv = phrases.slice(k + 1, k + 11).map(x => x.texte);
       if (!ph.avant && k) ph.avant = phrases[k - 1].texte;
     });
     an.nbPhrases = phrases.length;
-    an.maintenancePresente = phrases.filter(ph => this.r.mntCtx.cherche(ph.n)).length >= 3;
+    an.maintenancePresente = phrases.filter(ph => this.r.mntCtx.cherche(ph.n)).length >= 3 || phrases.some(ph => this.r.mntObjet.cherche(ph.n));
+    an.langue = detecterLangue(phrases.map(ph => ph.n).join(" "));
     this.listeIncluse = 0;
     this.procedureNegociee = phrases.some(ph => ph.n.includes("negociee"));
     for (const ph of phrases) {
@@ -316,7 +456,7 @@ class Analyseur {
       this.dDates(ph); this.dDurees(ph); this.dVisite(ph); this.dContacts(ph); this.dEliminatoire(ph); this.dDepot(ph);
       this.dPenalites(ph); this.dMaintenance(ph); this.dFinancier(ph); this.dIdentification(ph); this.dTechnique(ph); this.dDivers(ph);
     }
-    this.syntheseVisite(); this.inventaire(documents, phrases); this.fusionnerContacts(); this.dedoublonner(); this.contradictions();
+    this.enTete(phrases); this.syntheseVisite(); this.inventaire(documents, phrases); this.fusionnerContacts(); this.dedoublonner(); this.contradictions();
     an.resultats = this.res;
     an.synthese = this.construireSynthese(an); an.questions = this.construireQuestions(an); an.alertes = this.construireAlertes(an);
     const ordre = Object.fromEntries(CATEGORIES.map((c, i) => [c, i]));
@@ -337,9 +477,17 @@ class Analyseur {
       const heure = h && h.index <= 12 ? `${pad(+h[1])}:${h[2] || "00"}` : "";
       const valeur = `${pad(j)}/${pad(mo)}/${a}` + (heure ? ` à ${heure}` : "");
       const iso = `${a}-${pad(mo)}-${pad(j)}`;
-      const cle = plusProche(ph.n, m.index, fin, this.r.dates);
+      let cle = plusProche(ph.n, m.index, fin, this.r.dates);
+      if (!cle && m.index < 15 && ph.avant.trimEnd().endsWith(":") && ph.avant.length < 90) { // « Indieningsdatum: » ↵ date
+        const na = norm(ph.avant.trimEnd()); cle = plusProche(na, na.length, na.length, this.r.dates, 20);
+      }
       const orig = ph.texte.slice(m.index, fin);
+      const ech = RE_ECHEANCE.exec(ph.n.slice(Math.max(0, m.index - 60), m.index));
       if (cle) { const c = this.r.dates[cle][0]; this.ajouter(ph, c.categorie, c.libelle, valeur, TROUVE, c.niveau, "", orig, "date_" + cle, iso + (heure ? " " + heure : "")); }
+      else if (RE_OFFRE.test(ph.n) && (ech || heure)) { // « offerte … ten laatste op 20/04/2026 » : remise des offres
+        const c = this.r.dates.remise_offres[0];
+        this.ajouter(ph, c.categorie, c.libelle, valeur, ech ? TROUVE : A_CONFIRMER, c.niveau, ech ? "" : "Déduit : date avec heure dans une phrase sur l'offre.", orig, "date_remise_offres", iso + (heure ? " " + heure : ""));
+      }
       else this.ajouter(ph, "Administratif & dates", "Autre date (contexte à lire)", valeur, A_CONFIRMER, "INFO", "", orig, "date_autre", iso);
     }
   }
@@ -359,7 +507,8 @@ class Analyseur {
       let statut = TROUVE, rem = "";
       if (RE_NEG.test(ph.n)) { statut = A_CONFIRMER; rem = "Phrase avec négation / exception : vérifier le sens."; }
       const orig = ph.texte.slice(m.index, fin);
-      this.ajouter(ph, c.categorie, c.libelle, orig.trim(), statut, c.niveau, rem, orig, "duree_" + cle, donnee);
+      const valeur = UNITES_NL.has(m[2]) ? `${donnee} (« ${orig.trim()} »)` : orig.trim(); // « 48 maand » → « 48 mois (« 48 maand ») »
+      this.ajouter(ph, c.categorie, c.libelle, valeur, statut, c.niveau, rem, orig, "duree_" + cle, donnee);
     }
   }
 
@@ -389,6 +538,24 @@ class Analyseur {
     if (r.visiteIns.cherche(ph.n)) rem.push("Prise de rendez-vous / inscription mentionnée.");
     if (r.eliminatoire.cherche(ph.n)) rem.push("Sanction : offre irrégulière / écartée si la visite n'est pas faite.");
     this.ajouter(ph, "Visite", "Mention de visite des lieux", classe, statut, niveau, rem.join(" "), r.visite.premier(ph.n), "visite_mention", classe);
+  }
+
+  enTete(phrases) { // organisme et titre du marché lus dans l'en-tête de la 1re page
+    const vus = new Set();
+    for (const ph of phrases) {
+      const f = ph.page.fichier;
+      if (ph.page.numero !== 1 || vus.has(f)) continue;
+      vus.add(f);
+      const premieres = phrases.filter(x => x.page.fichier === f && x.page.numero === 1).slice(0, 12);
+      const org = premieres.find(x => x.texte.length <= 120 && RE_ORGANISME.test(x.n));
+      if (org) { const v = org.texte.split(/\s+[-–]\s+|\s{3,}/)[0].trim();
+        this.ajouter(org, "Administratif & dates", "Pouvoir adjudicateur / maître d'ouvrage", v, A_CONFIRMER, "INFO", "Lu dans l'en-tête du document.", v.slice(0, 60), "id_pa", norm(v).slice(0, 60)); }
+      const titre = premieres.find(x => x.texte.length >= 15 && x.texte.length <= 200 && RE_OBJET_METIER.test(x.n)
+        && !new RegExp(RE_DATE_NUM.source).test(x.n) && !new RegExp(RE_DATE_TXT.source).test(x.n) && !x.texte.includes("@")
+        && !x.texte.trimEnd().endsWith(":") && !RE_ORGANISME.test(x.n) && !RE_LIGNE_LIBELLE.test(x.texte));
+      if (titre) { const v = titre.texte.trim();
+        this.ajouter(titre, "Administratif & dates", "Objet du marché", v, A_CONFIRMER, "INFO", "Titre lu en tête du document.", v.slice(0, 60), "id_objet", norm(v).slice(0, 60)); }
+    }
   }
 
   syntheseVisite() {
@@ -460,7 +627,7 @@ class Analyseur {
   }
 
   dDepot(ph) {
-    if (!/offre|soumission|indiening|offerte|depot|deposer|introdu/.test(ph.n)) return; // « factures par e-mail » ≠ dépôt
+    if (ph.n.includes("factu") || !/offre|soumission|indiening|offerte|depot|deposer|introdu/.test(ph.n + " " + norm(ph.avant))) return; // « factures par e-mail » ≠ dépôt
     const interdit = this.r.depotInterdit.cherche(ph.n);
     for (const [type, mc] of Object.entries(this.r.depot)) {
       const k = mc.premier(ph.n); if (!k) continue;
@@ -575,11 +742,41 @@ class Analyseur {
         const v = re.exec(ph.texte);
         if (v) { const val = v[1].replace(/^[\s:\-–]+|[\s:\-–]+$/g, ""); this.ajouter(ph, cat, el, val, TROUVE, "INFO", "", val.slice(0, 60), cle, norm(val).slice(0, 60)); continue; }
       }
-      if (ph.apres && ph.apres.length < 160 && LABELS_SEULS[cle].test(ph.n)) // libellé seul, valeur sur la ligne suivante
+      if (ph.apres && ph.apres.length < 160 && (LABELS_SEULS[cle].test(ph.n)
+        || (LABELS_TITRES[cle].test(ph.n) && /^[A-ZÀ-Ý«]/.test(ph.apres) && !ph.apres.trimEnd().endsWith(":")))) // libellé seul, valeur sur la ligne suivante
         this.ajouter(ph, cat, el, ph.apres.replace(/^[\s:\-–]+|[\s:\-–]+$/g, ""), TROUVE, "INFO", "", ph.texte.slice(0, 40), cle, norm(ph.apres).slice(0, 60));
     }
+    let m;
+    RE_PA_EST_LBL.lastIndex = 0;
+    for (const l of ph.n.matchAll(RE_PA_EST_LBL)) { RE_PA_EST_VAL.lastIndex = l.index + l[0].length; const v = RE_PA_EST_VAL.exec(ph.texte);
+      if (v) { const val = v[1].trim(); this.ajouter(ph, cat, "Pouvoir adjudicateur / maître d'ouvrage", val, TROUVE, "INFO", "", val.slice(0, 60), "id_pa", norm(val).slice(0, 60)); break; } }
+    if ((m = RE_OBJET_PHRASE_LBL.exec(ph.n))) { RE_OBJET_PHRASE_VAL.lastIndex = m.index + m[0].length; const v = RE_OBJET_PHRASE_VAL.exec(ph.texte);
+      if (v) { const val = v[1].trim(); this.ajouter(ph, cat, "Objet du marché", val, A_CONFIRMER, "INFO", "Lu dans une phrase de description du marché.", val.slice(0, 60), "id_objet", norm(val).slice(0, 60)); } }
+    if (RE_NB_LIBELLE.test(ph.n) && /^\s*\d{1,3}\s*\.?\s*$/.test(ph.apres || "")) { const nb = ph.apres.replace(/^[ .]+|[ .]+$/g, "");
+      this.ajouter(ph, "Technique & travaux", "Nombre d'ascenseurs / installations", nb, TROUVE, "MOYEN", "", ph.texte.slice(0, 40), "nb_ascenseurs", nb); }
+    for (const l of ph.n.matchAll(RE_PA_FACTURE_LBL)) { RE_PA_VAL.lastIndex = l.index + l[0].length; const v = RE_PA_VAL.exec(ph.texte);
+      if (v) { const val = v[1].trim(); this.ajouter(ph, cat, "Pouvoir adjudicateur / maître d'ouvrage", val, A_CONFIRMER, "INFO", "Déduit du destinataire des factures.", val.slice(0, 60), "id_pa", norm(val).slice(0, 60)); break; } }
+    if ((m = RE_LIEU_LBL.exec(ph.n))) {
+      const reste = ph.texte.slice(m.index + m[0].length), mv = /^(.{3,200}?)\.?$/.exec(reste);
+      if (mv) { let val = mv[1].replace(/^[\s:\-–]+|[\s:\-–]+$/g, "");
+        const adr = new RegExp(RE_ADRESSE.source);
+        if (ph.apres && adr.test(norm(ph.apres)) && ph.apres.length < 120 && !adr.test(norm(val))) val += ", " + ph.apres.trim().replace(/\.$/, "");
+        this.ajouter(ph, cat, "Lieu d'exécution", val, TROUVE, "MOYEN", "", mv[1].slice(0, 60), "id_lieu", norm(val).slice(0, 60)); }
+    }
+    if ((m = RE_MONTANT_EST.exec(ph.texte))) { const val = m[1].replace(/\s+/g, " ").trim();
+      this.ajouter(ph, cat, "Montant estimé / seuil", val, TROUVE, "MOYEN", "", m[1].trim().slice(0, 40), "montant_estime", val.replace(/\D/g, "")); }
     const k = this.r.procedures.premier(ph.n);
     if (k) this.ajouter(ph, cat, "Procédure / type de marché", k, TROUVE, "INFO", "", k, "id_procedure", k);
+    const kc = this.r.criteres.premier(ph.n);
+    if (kc) { // critères présentés en tableau : « Prijs | 100 », « Prix 60 % », « Qualité (40 points) »
+      const fen = [ph.n.slice(ph.n.indexOf(kc))];
+      for (const t of ph.suiv) { if (t.length > 120) break; fen.push(norm(t)); }
+      for (const c of fen.join(" ").matchAll(RE_CRIT_PAIRE)) {
+        const nb = parseInt(c[2], 10); if (!(nb > 0 && nb <= 100)) continue;
+        const u = c[3] || "", unite = u === "%" ? " %" : u ? " points" : " (pondération)", lib = c[1];
+        this.ajouter(ph, cat, "Critère d'attribution / pondération", `${lib[0].toUpperCase()}${lib.slice(1)} — ${nb}${unite}`, TROUVE, "MOYEN", "", kc, "id_critere", `${lib}|${nb}`);
+      }
+    }
     if (this.r.criteres.cherche(ph.n) && /%|\bpoints\b|punten/.test(ph.n) && !/^\s*(?:score|regle de trois|ponderation\s*\|)/.test(ph.n) && !RE_POINTS.test(ph.texte))
       this.ajouter(ph, cat, "Critère d'attribution / pondération", ph.texte.slice(0, 200), TROUVE, "MOYEN", "", "", "id_critere");
     for (const m of ph.n.matchAll(RE_ADRESSE)) { const o = ph.texte.slice(m.index, m.index + m[0].length).trim();
@@ -637,6 +834,11 @@ class Analyseur {
         this.ajouter(ph, "Technique & travaux", "Fiche appareil", morceaux.join(" · "), TROUVE, "INFO", "", ph.texte.slice(0, 40), "appareil", norm(ph.texte.slice(0, 60)));
       }
     }
+    for (const c of ph.texte.matchAll(RE_CHAMP_VIDE)) {
+      const e = c.index + c[0].length;
+      if (ph.texte.slice(Math.max(0, c.index - 30), e + 30).includes("@") || ph.texte.slice(Math.max(0, c.index - 30), c.index).includes("www")) continue;
+      this.ajouter(ph, "Administratif & dates", "Champ du document non rempli", c[0], A_CONFIRMER, "ÉLEVÉ", "Modèle mal complété : l'information correspondante manque (demander une clarification).", c[0], "champ_vide", c[0]);
+    }
     if (/(?:pas|non)\s+(?:specifie|precise|defini|determine)e?\s+(?:la\s+)?duree|duree\s+(?:n'est\s+pas|non)\s+(?:specifiee|precisee|definie)/.test(n))
       this.ajouter(ph, "Maintenance", "Durée du contrat", "« durée non spécifiée » (formulation du document)", A_CONFIRMER, "ÉLEVÉ", "À comparer avec la durée indiquée ailleurs.", "", "duree_non_specifiee");
     if ((k = r.prixMode.premier(n))) this.ajouter(ph, "Administratif & dates", "Mode de fixation des prix", k, TROUVE, "MOYEN", "", k, "prix_mode", k);
@@ -681,6 +883,8 @@ class Analyseur {
     for (const r of this.res) {
       let k;
       if (r.categorie === "Inventaire" && r.cle === "inventaire") k = "inv|" + r.fichier;
+      else if (DEDOUBLON_PAR_DONNEE.has(r.cle) && r.donnee) k = ["d", r.categorie, r.cle, r.donnee].join("|"); // même norme / adresse citée plusieurs fois
+      else if (r.cle === "fin" && r.valeur === "voir extrait") k = ["f", r.categorie, r.element, r.valeur].join("|");
       else { const coeur = norm((r.extrait.split("»» ")[1] || r.extrait).split(" ««")[0]).slice(0, 160); k = [r.categorie, r.element, r.valeur, coeur].join("|"); }
       if (uniques.has(k)) {
         const u = uniques.get(k), ref = r.fichier !== u.fichier ? `${r.fichier} ${r.localisation}` : r.localisation;
@@ -726,8 +930,14 @@ class Analyseur {
       return [joindre ? [...new Set(ok.map(r => r.valeur))].slice(0, 6).join(" | ") : ok[0].valeur, ok[0].statut, source(ok[0])];
     };
     const aj = (rub, t) => L.push([rub, ...t]);
-    aj("Objet du marché", premier("id_objet")); aj("Référence", premier("id_ref", true)); aj("Pouvoir adjudicateur / maître d'ouvrage", premier("id_pa"));
-    aj("Syndic / gestionnaire", premier("id_syndic")); aj("Procédure", premier("id_procedure", true)); aj("Nombre d'ascenseurs", premier("nb_ascenseurs", true));
+    const premierDe = (...cles) => { for (const c of cles) { const t = premier(c, true); if (t[1] !== NON_TROUVE) return t; } return [NON_PRECISE, NON_TROUVE, ""]; };
+    const objets = rs.filter(r => r.cle === "id_objet").map((r, i) => [r, i]);
+    objets.sort(([a, i], [b, j]) => (a.statut !== TROUVE) - (b.statut !== TROUVE) || !RE_OBJET_METIER.test(norm(a.valeur)) - !RE_OBJET_METIER.test(norm(b.valeur)) || i - j);
+    aj("Objet du marché", objets.length ? [objets[0][0].valeur, objets[0][0].statut, source(objets[0][0])] : [NON_PRECISE, NON_TROUVE, ""]);
+    aj("Référence", premier("id_ref", true)); aj("Pouvoir adjudicateur / maître d'ouvrage", premier("id_pa"));
+    aj("Syndic / gestionnaire", premier("id_syndic")); aj("Procédure", premier("id_procedure", true));
+    aj("Montant estimé / seuil", premier("montant_estime", true)); aj("Lieu d'exécution", premier("id_lieu"));
+    aj("Nombre d'ascenseurs", premier("nb_ascenseurs", true));
     const fiches = rs.filter(r => r.cle === "appareil").length, exclus = rs.filter(r => r.cle === "appareil_exclu").length;
     if (fiches || exclus) aj("Appareils décrits", [`${fiches} fiche(s) appareil` + (exclus ? ` — dont ${exclus} EXCLU(S) du marché` : ""), TROUVE, ""]);
     aj("Critères d'attribution", premier("id_critere", true)); aj("Mode de fixation des prix", premier("prix_mode", true));
@@ -735,6 +945,9 @@ class Analyseur {
     aj("Date(s) de visite", premier("date_visite", true)); aj("Attestation de visite", premier("visite_attestation"));
     aj("Date limite des questions", premier("date_questions", true)); aj("Ouverture des offres", premier("date_ouverture", true));
     aj("Validité de l'offre", premier("duree_validite_offre", true)); aj("Délai d'exécution", premier("duree_delai_execution", true));
+    aj("Début des prestations", premierDe("date_debut_contrat", "date_debut_travaux"));
+    aj("Durée du contrat / des prestations", premierDe("duree_duree_contrat", "duree_delai_execution"));
+    aj("Délai de paiement", premier("duree_delai_paiement", true));
     const nc = rs.filter(r => r.cle === "contact").length;
     aj("Contacts", [`${nc} contact(s) détecté(s) – voir onglet Contacts`, nc ? TROUVE : NON_TROUVE, ""]);
     if (an.maintenancePresente) {
@@ -748,6 +961,8 @@ class Analyseur {
     aj("Pénalités", [pens.length ? `${pens.length} clause(s) — dont ${pens.filter(p => p.donnee === "sans_plafond").length} sans plafond trouvé` : NON_PRECISE, pens.length ? TROUVE : NON_TROUVE, ""]);
     const el = rs.filter(r => r.cle === "eliminatoire").length;
     aj("Clauses éliminatoires", [el ? `${el} passage(s) – voir onglet` : "aucune formule détectée", el ? TROUVE : NON_TROUVE, ""]);
+    const vides = rs.filter(r => r.cle === "champ_vide");
+    if (vides.length) aj("Champs du document non remplis", [[...new Set(vides.map(r => r.valeur))].join(" | "), A_CONFIRMER, source(vides[0])]);
     const co = rs.filter(r => r.categorie === "Contradictions").length;
     aj("Contradictions", [co ? `${co} à clarifier` : "aucune détectée", co ? A_CONFIRMER : TROUVE, ""]);
     return L;
@@ -784,6 +999,9 @@ class Analyseur {
       if (r.categorie === "Contradictions") q(["CRITIQUE", "ÉLEVÉ"].includes(r.niveau) ? r.niveau : "MOYEN", `Les documents mentionnent des valeurs différentes pour « ${r.element} » : ${r.valeur}. Pouvez-vous confirmer la valeur applicable ?`, "Contradiction entre documents.", source(r), "Offre basée sur une mauvaise hypothèse.");
       else if (r.cle === "annexe_absente") q("MOYEN", `Le dossier fait référence à « ${r.donnee[0].toUpperCase() + r.donnee.slice(1)} » que nous ne retrouvons pas. Pouvez-vous nous la transmettre ?`, "Document cité mais absent des fichiers reçus.", source(r), "Exigences ou pénalités cachées dans l'annexe manquante.");
     }
+    const vides = [...new Set(rs.filter(r => r.cle === "champ_vide").map(r => r.valeur))];
+    if (vides.length) q("ÉLEVÉ", `Le document contient des champs non complétés (« ${vides.slice(0, 4).join(" », « ")} »). Pouvez-vous nous transmettre les informations manquantes ?`,
+      "Modèle de document mal complété.", source(rs.find(r => r.cle === "champ_vide")), "Offre établie sur des informations incomplètes (ex. critères d'attribution).");
     if (!a("duree_validite_offre")) q("FAIBLE", "Quel est le délai de validité des offres ?", "Non trouvé.", "", "Engagement de prix dans la durée.");
     return qs.sort((x, y) => NIVEAUX.indexOf(x.priorite) - NIVEAUX.indexOf(y.priorite));
   }
@@ -815,6 +1033,8 @@ class Analyseur {
     if (bad.length) al.push(["CRITIQUE", "Document(s) non analysé(s) : " + bad.join(", ")]);
     n = rs.filter(r => r.cle === "annexe_absente").length;
     if (n) al.push(["MOYEN", `${n} document(s) cité(s) introuvable(s) dans le dossier`]);
+    const vides = [...new Set(rs.filter(r => r.cle === "champ_vide").map(r => r.valeur))];
+    if (vides.length) al.push(["ÉLEVÉ", `${vides.length} champ(s) du document non rempli(s) (ex. « ${vides[0]} ») : information manquante`]);
     return al.sort((x, y) => NIVEAUX.indexOf(x[0]) - NIVEAUX.indexOf(y[0]));
   }
 }
@@ -909,12 +1129,14 @@ drop.addEventListener("drop", e => ajouter([...e.dataTransfer.files]));
 /* ---------- extraction ---------- */
 function texteDepuisItems(items) {
   let out = "", lastY = null, lastH = 10, lastX = 0;
+  // Retours à la ligne déduits de la position verticale réelle (et non de hasEOL, qui doublait chaque saut de ligne
+  // et coupait toutes les phrases) : "\n" = ligne suivante, "\n\n" = vrai espace entre paragraphes.
   for (const it of items) {
-    if (!("str" in it)) continue;
+    if (!("str" in it) || !it.str) continue;
     const y = it.transform[5], x = it.transform[4], h = Math.abs(it.transform[3]) || it.height || 10;
-    if (lastY !== null && Math.abs(y - lastY) > 1) out += Math.abs(y - lastY) > lastH * 1.7 ? "\n\n" : "\n";
-    else if (lastY !== null && out && !/\s$/.test(out) && it.str && !/^\s/.test(it.str) && x - lastX > h * 0.15) out += " ";
-    out += it.str; if (it.hasEOL) { out += "\n"; lastY = null; continue; }
+    if (lastY !== null && Math.abs(y - lastY) > Math.min(h, lastH) * 0.5) out = out.replace(/[ \t]+$/, "") + (Math.abs(y - lastY) > lastH * 1.7 ? "\n\n" : "\n");
+    else if (lastY !== null && out && !/\s$/.test(out) && !/^\s/.test(it.str) && x - lastX > h * 0.15) out += " ";
+    out += it.str;
     lastY = y; lastH = h; lastX = x + (it.width || 0);
   }
   return out;
@@ -1007,26 +1229,96 @@ window.__analyserUrls = async urls => { const fs = []; for (const u of urls) { c
 
 /* ---------- rendu ---------- */
 function rendreAlertes() {
-  const a = analyse.alertes;
+  const a = analyse.alertes, nb = n => a.filter(x => x[0] === n).length;
+  const lib = { "CRITIQUE": ["critique", "critiques"], "ÉLEVÉ": ["élevée", "élevées"], "MOYEN": ["moyenne", "moyennes"], "FAIBLE": ["faible", "faibles"], "INFO": ["info", "infos"] };
+  const cpt = Object.keys(lib).filter(nb).map(n => `<span class="tag n-${n}">${nb(n)} ${lib[n][nb(n) > 1 ? 1 : 0]}</span>`).join("");
   $("#alertes").className = a.some(x => x[0] === "CRITIQUE") ? "crit" : "";
-  $("#alertes").innerHTML = "<ul>" + (a.map(([n, t]) => `<li><span class="tag n-${n}">${n}</span> ${H(t)}</li>`).join("") || "<li>Aucune alerte.</li>") + "</ul>";
+  $("#alertes").innerHTML = `<div class="al-tete"><strong>Alertes</strong>${cpt || '<span class="small">aucune</span>'}</div><ul>` +
+    (a.map(([n, t]) => `<li><span class="tag n-${n}">${n}</span><span>${H(t)}</span></li>`).join("") || `<li class="seul">Aucune alerte.</li>`) + "</ul>";
+  rendreCouverture();
+}
+const estNT = ([, v, s]) => s === "NON TROUVÉ" || /^NON PRÉCISÉ/i.test(String(v || "").trim()) || !String(v || "").trim();
+function rendreCouverture() {
+  const L = analyse.synthese, ok = L.filter(l => !estNT(l)), conf = ok.filter(l => String(l[2]).startsWith("À")).length;
+  const pages = analyse.documents.reduce((s, d) => s + d.pages.length, 0), lues = analyse.documents.reduce((s, d) => s + d.pages.filter(pageAnalysee).length, 0);
+  const pct = L.length ? Math.round(100 * ok.length / L.length) : 0, lg = analyse.langue || "", nd = analyse.documents.length;
+  $("#couv").innerHTML = `<span class="barre" aria-hidden="true"><i style="width:${pct}%"></i></span><span><b>${ok.length}</b> rubriques trouvées sur <b>${L.length}</b>${conf ? ` (dont ${conf} à confirmer)` : ""}</span>` +
+    `<span><b>${lues}</b> page${lues > 1 ? "s" : ""} lue${lues > 1 ? "s" : ""} sur ${pages}</span><span><b>${nd}</b> document${nd > 1 ? "s" : ""}</span>` +
+    (lg ? `<span>Langue : <b>${H(lg)}</b></span>` : "") + (analyse.dateAnalyse ? `<span>Analyse du ${H(analyse.dateAnalyse)}</span>` : "");
+  $("#couv").hidden = false;
 }
 const ONGLETS = () => ["Synthèse", ...CATEGORIES, "Questions", "Recherche"];
-function compte(o) { if (!analyse) return ""; if (o === "Questions") return ` (${analyse.questions.length})`; if (CATEGORIES.includes(o)) return ` (${analyse.resultats.filter(r => r.categorie === o).length})`; return ""; }
+function compte(o) { if (!analyse) return null; if (o === "Questions") return analyse.questions.length; if (CATEGORIES.includes(o)) return analyse.resultats.filter(r => r.categorie === o).length; return null; }
 function rendreOnglets() {
-  $("#onglets").innerHTML = ONGLETS().map(o => `<button role="tab" aria-selected="${o === onglet}" data-o="${H(o)}">${H(o)}${compte(o)}</button>`).join("");
+  $("#onglets").innerHTML = ONGLETS().map(o => { const n = compte(o);
+    return `<button role="tab" aria-selected="${o === onglet}" class="${n === 0 ? "zero" : ""}" data-o="${H(o)}">${H(o)}${n === null ? "" : `<span class="pas">${n}</span>`}</button>`; }).join("");
 }
-$("#onglets").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { onglet = b.dataset.o; rendreOnglets(); rendre(); } });
+$("#onglets").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { onglet = b.dataset.o; rendreOnglets(); rendre(); $(`#onglets button[data-o="${CSS.escape(onglet)}"]`)?.focus(); } });
+$("#onglets").addEventListener("keydown", e => { if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return; const bs = [...$("#onglets").querySelectorAll("button")], i = bs.indexOf(document.activeElement); if (i < 0) return;
+  e.preventDefault(); bs[(i + (e.key === "ArrowRight" ? 1 : bs.length - 1)) % bs.length].focus(); });
 $("#filtre").addEventListener("input", () => rendre()); $("#imp").addEventListener("change", () => rendre());
-const tagS = s => `<span class="tag s-${H(s.split(" ")[0])}">${H(s)}</span>`;
+const tagS = s => `<span class="tag s-${H(s.split(" ")[0])}">${H(s === "TROUVÉ" ? "Trouvé" : s === "À CONFIRMER" ? "À confirmer" : s === "NON TROUVÉ" ? "Non trouvé" : s)}</span>`;
 function coeur(x) { const m = x.split("»» ")[1]; return m ? m.split(" ««")[0] : x; }
+/* ---------- fiche du marché (synthèse) ---------- */
+const ICO_NT = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M5 11 11 5"/></svg>`;
+const cleR = s => norm(String(s)).replace(/[^a-z0-9]/g, "");
+const casse = s => s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s;
+// Cartes mappées par NOM de rubrique (jamais par position) ; la première rubrique trouvée donne la valeur principale.
+// Toute rubrique non reprise ici (ou inconnue) s'affiche dans la liste compacte.
+const CARTES = [
+  ["Objet du marché", ["Objet du marché"], "large cle"],
+  ["Pouvoir adjudicateur", ["Pouvoir adjudicateur", "Syndic / gestionnaire"]],
+  ["Date limite de remise", ["Date limite de remise"], "cle date"],
+  ["Visite", ["Visite", "Date(s) de visite"], "cle"],
+  ["Durée / début", ["Durée du contrat / des prestations", "Durée du contrat", "Délai d'exécution", "Début des prestations"]],
+  ["Procédure", ["Procédure"]],
+  ["Critères d'attribution", ["Critères d'attribution"]],
+  ["Nombre d'ascenseurs", ["Nombre d'ascenseurs", "Appareils décrits"]],
+  ["Montant estimé", ["Montant estimé"]],
+];
+function lienSource(src, val, court) {
+  if (!src) return "";
+  const cand = analyse.resultats.map((r, i) => [r, i]).filter(([r]) => r.fichier && `${r.fichier}, ${r.localisation}` === src);
+  const m = cand.find(([r]) => r.valeur && String(val).includes(r.valeur)) || cand[0];
+  return m && m[0].localisation !== "document" ? `<a class="voir" data-i="${m[1]}" tabindex="0" role="button" title="Voir la page source : ${H(src)}">${H(court ? `${m[0].localisation} · ${m[0].fichier}` : src)}</a>` : H(src);
+}
+function joursRemise() {
+  const r = analyse.resultats.find(r => r.cle === "date_remise_offres" && r.statut === "TROUVÉ" && /^\d{4}-\d\d-\d\d/.test(r.donnee || ""));
+  if (!r) return null; const [y, m, d] = r.donnee.slice(0, 10).split("-").map(Number), t = new Date(); t.setHours(0, 0, 0, 0);
+  return Math.round((new Date(y, m - 1, d) - t) / 86400000);
+}
+const valeurs = v => { const p = String(v).split(" | ").filter(Boolean); return p.slice(0, 3).map(H).join("<br>") + (p.length > 3 ? `<br><span class="small">+ ${p.length - 3} autre(s)</span>` : ""); };
+function rendreFiche(f) {
+  const L = analyse.synthese, pris = new Set();
+  const trouve = nom => L.find(l => !pris.has(l) && cleR(l[0]).startsWith(cleR(nom)));
+  const cartes = CARTES.map(([titre, noms, opt = ""]) => {
+    const lignes = noms.map(trouve).filter(Boolean); lignes.forEach(l => pris.add(l));
+    if (!lignes.length) return ""; // rubrique absente de cette version du moteur
+    const ok = lignes.filter(l => !estNT(l));
+    if (f && !norm(titre + " " + lignes.flat().join(" ")).includes(f)) return "";
+    if (!ok.length) return `<div class="carte nt ${opt.includes("large") ? "large" : ""}"><div class="lib">${H(titre)}</div><div class="v"><span class="nti">${ICO_NT} Non trouvé</span></div></div>`;
+    const [p, ...autres] = ok; let j = "";
+    if (opt.includes("date")) { const n = joursRemise();
+      if (n !== null) j = n < 0 ? `<span class="jx passe" title="Date limite dépassée">Dépassée</span>` : `<span class="jx ${n <= 10 ? "urg" : ""}" title="Jours restants">${n === 0 ? "Aujourd'hui" : "J-" + n}</span>`; }
+    const sec = autres.map(l => `<div class="v2">${H(casse(l[0]))} : ${valeurs(l[1])}</div>`).join("");
+    return `<div class="carte ${opt}"><div class="lib"><span>${H(titre)}</span>${j || (p[2] ? tagS(p[2]) : "")}</div><div class="v">${valeurs(p[1])}</div>${sec}` +
+      (p[3] ? `<div class="src">${lienSource(p[3], p[1], true)}</div>` : "") + `</div>`;
+  }).join("");
+  const reste = L.filter(l => !pris.has(l) && (!f || norm(l.join(" ")).includes(f)));
+  const ok = reste.filter(l => !estNT(l)), nt = reste.filter(estNT);
+  return `<div class="fiche-tete"><h2>Fiche du marché</h2><span class="small">Valeurs extraites par règles — à vérifier dans la source</span></div>` +
+    (cartes ? `<div class="cartes">${cartes}</div>` : "") +
+    (ok.length ? `<h3>Autres informations (${ok.length})</h3><table class="stack liste"><thead><tr><th>Rubrique</th><th>Valeur</th><th>Statut</th><th>Source</th></tr></thead><tbody>` +
+      ok.map(([r, v, s, src]) => `<tr><td class="el">${H(casse(r))}</td><td>${valeurs(v)}</td><td class="st">${s ? tagS(s) : ""}</td><td class="so small">${lienSource(src, v)}</td></tr>`).join("") + "</tbody></table>" : "") +
+    (nt.length ? `<div class="ntrouve"><h3><span class="nti">${ICO_NT} Non trouvé dans les documents (${nt.length})</span></h3><ul>` + nt.map(l => `<li>${H(casse(l[0]))}</li>`).join("") + "</ul></div>" : "") +
+    (!cartes && !ok.length && !nt.length ? `<p class="vide">Rien ne correspond à ce filtre.</p>` : "");
+}
 function rendre() {
   const P = $("#panneau");
   if (!analyse) { P.innerHTML = `<p class="vide">Aucune analyse pour l'instant.</p>`; return; }
   const f = norm($("#filtre").value.trim()), imp = $("#imp").checked;
   if (onglet === "Synthèse") {
-    P.innerHTML = `<table class="stack"><thead><tr><th>Rubrique</th><th>Valeur</th><th>Statut</th><th>Source</th></tr></thead><tbody>` +
-      analyse.synthese.filter(l => !f || norm(l.join(" ")).includes(f)).map(([r, v, s, src]) => `<tr><td class="el">${H(r)}</td><td>${H(v)}</td><td>${s ? tagS(s) : ""}</td><td class="small">${H(src)}</td></tr>`).join("") + "</tbody></table>";
+    P.innerHTML = rendreFiche(f);
   } else if (onglet === "Questions") {
     const qs = analyse.questions.filter(q => (!f || norm(Object.values(q).join(" ")).includes(f)) && (!imp || ["CRITIQUE", "ÉLEVÉ"].includes(q.priorite)));
     P.innerHTML = `<table class="stack"><thead><tr><th>Priorité</th><th>Question proposée</th><th>Raison</th><th>Source</th><th>Risque sans réponse</th></tr></thead><tbody>` +
@@ -1100,6 +1392,11 @@ $("#vclose").addEventListener("click", () => $("#vue").classList.remove("on"));
 $("#vue").addEventListener("click", e => { if (e.target.id === "vue") $("#vue").classList.remove("on"); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") $("#vue").classList.remove("on"); });
 $("#vprev").addEventListener("click", () => { vp--; afficherPage(); }); $("#vnext").addEventListener("click", () => { vp++; afficherPage(); });
+
+/* ---------- impression : la fiche du marché d'abord ---------- */
+let ongletAvantImpression = null;
+window.addEventListener("beforeprint", () => { if (analyse && onglet !== "Synthèse") { ongletAvantImpression = onglet; onglet = "Synthèse"; rendreOnglets(); rendre(); } });
+window.addEventListener("afterprint", () => { if (ongletAvantImpression) { onglet = ongletAvantImpression; ongletAvantImpression = null; rendreOnglets(); rendre(); } });
 
 /* ---------- exports ---------- */
 async function sauver(nom, data) {
