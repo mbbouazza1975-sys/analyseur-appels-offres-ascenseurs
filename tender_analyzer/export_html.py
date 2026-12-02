@@ -32,6 +32,13 @@ h3{font-size:15px;margin:22px 0 8px}
 .avert{font-size:12px;color:#7a7f85;margin-top:6px}
 nav{font-size:13px;margin:10px 0 0}
 nav a{color:#990f3d;text-decoration:none;margin-right:14px}
+.resume{border:2px solid #1f2326;border-radius:6px;margin:0 0 8px}
+.resume td{padding:6px 10px;border-bottom:1px solid #ebe8e4}
+.resume td.rub{width:22%;white-space:nowrap}
+.resume tr.ALERTE td{background:#fbe5e5}.resume tr.ALERTE td.rub{color:#990f3d;border-left:5px solid #990f3d}
+.resume tr.ATTENTION td{background:#fdf0e3}.resume tr.ATTENTION td.rub{color:#8a3d0a;border-left:5px solid #c2621b}
+.resume tr.OK td{background:#e3f2e6}.resume tr.OK td.rub{color:#1e6b34;border-left:5px solid #1e6b34}
+.resume tr td.rub{border-left:5px solid transparent}
 .alertes{list-style:none;padding:0;margin:0}
 .alertes li{padding:7px 12px;margin:0 0 6px;border-left:4px solid #b8b3ad;background:#faf9f7}
 .alertes li.crit{border-color:#990f3d;background:#fbf1f4}
@@ -127,12 +134,19 @@ def generer_html(an: Analyse, titre: str = "") -> str:
         meta.append(f"Langue : <b>{_e(an.langue)}</b>")
     a(" &nbsp;·&nbsp; ".join(meta) + "</div>")
     a("<div class='avert'>Analyse automatique par règles, sans IA : à valider en lisant les extraits.</div>")
-    liens = ["<a href='#alertes'>Alertes</a>", "<a href='#fiche'>Fiche du marché</a>"]
+    liens = ["<a href='#resume'>Résumé</a>", "<a href='#alertes'>Alertes</a>", "<a href='#fiche'>Fiche du marché</a>"]
     liens += [f"<a href='#{_ancre(i)}'>{_e(c)}</a>" for i, (c, _) in enumerate(cats)]
     if tabular:
         liens.append("<a href='#tableaux'>Tableaux</a>")
     liens += ["<a href='#questions'>Questions</a>", "<a href='#email'>E-mail</a>", "<a href='#documents'>Documents</a>"]
     a("<nav>" + "".join(liens) + "</nav></header>")
+
+    # ---- résumé décisionnel : « faut-il répondre ? » en 20 lignes max
+    if getattr(an, "resume", None):
+        a("<h2 id='resume'>Résumé décisionnel <span class='nb'>(faut-il répondre ?)</span></h2><table class='resume'>")
+        for rub, txt, sig in an.resume:
+            a(f"<tr class='{_e(sig)}'><td class='rub'>{_e(rub)}</td><td>{_e(txt)}</td></tr>")
+        a("</table>")
 
     # ---- alertes
     a(f"<h2 id='alertes'>Alertes <span class='nb'>({len(an.alertes)})</span></h2>")

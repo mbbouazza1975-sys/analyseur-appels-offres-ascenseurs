@@ -13,6 +13,10 @@ Déposez les documents de l'appel d'offres (PDF, Word `.doc`/`.docx`, Excel…).
 - la **technique** : fiches des appareils, travaux demandés, normes citées, appareils exclus ;
 - les **questions à poser** au client, avec un e-mail prêt à copier ; un **rapport Excel**.
 
+**Résumé décisionnel** en tête (≤ 20 lignes, « faut-il répondre ? ») : le marché, le parc (marques, nombre, années de
+construction, part Orona, appareils par lot), puis les règles de remise (date J-xx, visite, pièces, garanties, entretien,
+pénalités), avec un code couleur ALERTE / ATTENTION / OK. Le détail suit dans les onglets.
+
 Programme Windows : bouton **« Analyser un dossier… »** → tous les documents du dossier (sous-dossiers compris) sont
 analysés et les rapports `Rapport analyse - <dossier> - AAAA-MM-JJ.xlsx` et `.html` (page autonome, imprimable) sont
 enregistrés automatiquement dans ce dossier, avec une notification Windows à la fin.

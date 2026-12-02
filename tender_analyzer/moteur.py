@@ -132,6 +132,7 @@ class Analyse:
     maintenance_presente: bool = False
     nb_phrases: int = 0
     langue: str = ""
+    resume: list = field(default_factory=list)  # (rubrique, texte, signal) — résumé décisionnel ≤ 20 lignes
     date_analyse: str = ""
 
     def par_categorie(self, cat: str) -> list[Resultat]:
@@ -501,6 +502,9 @@ class Regles:
         self.option = MotsCles(b["option"])
         self.equivalent = MotsCles(b["equivalent"])
         self.marques = b["marques"]
+        self.fabricants = b.get("fabricants", [])
+        self.re_fabricants = re.compile(r"\b(" + "|".join(re.escape(x) for x in sorted(self.fabricants, key=len, reverse=True))
+                                        + r")\b", re.I) if self.fabricants else None
         self.re_marques = re.compile(r"\b(" + "|".join(re.escape(x) for x in sorted(self.marques, key=len, reverse=True))
                                      + r")\b", re.I)
 
@@ -578,6 +582,13 @@ class Analyseur:
         self.section, self.derniere_piece, self.pieces_vues = None, None, set()
         self.tableaux = []
         self.procedure_negociee = any("negociee" in ph.n for ph in phrases)
+        # marques de fabricants citées dans le texte (nb de phrases) : repli du résumé sans inventaire
+        self.marques_texte: dict[str, int] = {}
+        if self.r.re_fabricants:
+            canon = {norm(x): x for x in self.r.fabricants}
+            for ph in phrases:
+                for k in dict.fromkeys(canon.get(norm(m.group()), m.group()) for m in self.r.re_fabricants.finditer(ph.texte)):
+                    self.marques_texte[k] = self.marques_texte.get(k, 0) + 1
 
         for ph in phrases:
             if RE_TOC.search(ph.texte):  # table des matières : ignorée
@@ -610,6 +621,7 @@ class Analyseur:
         an.synthese = self.construire_synthese(an)
         an.questions = self.construire_questions(an)
         an.alertes = self.construire_alertes(an)
+        an.resume = self.construire_resume(an)
         ordre = {c: i for i, c in enumerate(CATEGORIES)}
         an.resultats.sort(key=lambda r: (ordre.get(r.categorie, 99), NIVEAUX.index(r.niveau) if r.niveau in NIVEAUX else 9))
         return an
@@ -1670,6 +1682,196 @@ class Analyseur:
         contr = [r for r in an.resultats if r.categorie == "Contradictions"]
         ajout("Contradictions", (f"{len(contr)} à clarifier" if contr else "aucune détectée", A_CONFIRMER if contr else TROUVE, ""))
         return lignes
+
+    # ----------------------------------------------------------- résumé décisionnel (≤ 20 lignes)
+    def construire_resume(self, an: Analyse) -> list[tuple[str, str, str]]:
+        """Fiche « faut-il répondre ? » : le marché, le parc (marques, années, Orona), les règles de remise.
+        signal : ALERTE (rouge), ATTENTION (orange), OK (vert) ou "" (neutre)."""
+        L: list[tuple[str, str, str]] = []
+        syn = {s[0]: s for s in an.synthese}
+
+        def sv(rub):
+            s = syn.get(rub)
+            return s[1] if s and s[2] != NON_TROUVE and s[1] != NON_PRECISE else ""
+
+        def aj(rub, txt, sig=""):
+            if txt:
+                L.append((rub, txt if len(txt) <= 240 else txt[:239] + "…", sig))
+
+        def pct(a, b):
+            return int(100 * a / b + 0.5)
+
+        def cap(s):
+            s = s.strip()
+            return s[:1].upper() + s[1:].lower()
+
+        # --- le marché
+        aj("Marché", sv("Objet du marché")[:170])
+        aj("Client", " — ".join(x for x in (sv("Pouvoir adjudicateur / maître d'ouvrage"), sv("Lieu d'exécution")[:90],
+                                             ("réf. " + sv("Référence")) if sv("Référence") else "") if x))
+        rec = sv("Reconduction / préavis")
+        aj("Procédure / durée", " · ".join(x for x in (sv("Procédure"),
+                                                        ("durée " + sv("Durée du contrat / des prestations")) if sv("Durée du contrat / des prestations") else "",
+                                                        ("début " + sv("Début des prestations")) if sv("Début des prestations") else "",
+                                                        ("reconduction / préavis " + rec) if rec else "") if x))
+        aj("Montant / prix", " · ".join(x for x in (("maximum " + sv("Montant maximal")) if sv("Montant maximal") else "",
+                                                     ("estimé " + sv("Montant estimé / seuil")) if sv("Montant estimé / seuil") else "",
+                                                     sv("Mode de fixation des prix"),
+                                                     ("attribution : " + sv("Critères d'attribution")) if sv("Critères d'attribution") else "")
+                                        if x))
+
+        # --- le parc : inventaire (tableur) sinon fiches appareil du texte
+        appareils: list[tuple[str, int, str, int]] = []  # (marque, année, technique, niveaux)
+        source_parc = ""
+        inv = next((t for t in an.tableaux if t["type"] == "inventaire"), None)
+        if inv:
+            nc = [norm(c) for c in inv["colonnes"]]
+
+            def col(rx):
+                return next((k for k, c in enumerate(nc) if re.search(rx, c)), None)
+            km, ka = col(r"merk|marque|fabrikant|fabricant"), col(r"bouwjaar|annee|jaar|year|mise en service")
+            kt, ks = col(r"techn|aandrijving|entrainement"), col(r"stopplaats|arret|niveau|acces|verdiep")
+            for l in inv["lignes"]:
+                marque = (re.split(r"[\s(\-]", l[km].strip().upper())[0] or "?") if km is not None and l[km].strip() else "?"
+                m = re.search(r"(?:19|20)\d\d", l[ka]) if ka is not None else None
+                s = re.search(r"\d{1,3}", l[ks]) if ks is not None else None
+                appareils.append((marque, int(m.group()) if m else 0, cap(l[kt]) if kt is not None else "",
+                                  int(s.group()) if s else 0))
+            source_parc = "inventaire " + inv["titre"].split(" — ")[-1]
+        exclus_txt = " ".join(r.valeur for r in an.resultats if r.cle == "appareil_exclu")
+        nb_exclus = sum(1 for r in an.resultats if r.cle == "appareil_exclu")
+        if not appareils:
+            noms = {norm(x) for x in self.r.marques}
+            for r in an.resultats:
+                if r.cle != "appareil":
+                    continue
+                mx = r.valeur.split(" · ")
+                num = next((x for x in mx if x.lower().startswith("n°")), "")
+                dig = re.search(r"\d{3,}", num)
+                if dig and re.search(r"\b" + dig.group() + r"\b", exclus_txt):
+                    continue  # appareil exclu du marché
+                marque = mx[0].upper() if norm(mx[0]) in noms else "?"
+                an_ = next((int(x) for x in mx if re.fullmatch(r"(?:19|20)\d\d", x)), 0)
+                tech = next((cap(x) for x in mx[:2] if re.fullmatch(r"electrique|hydraulique|traction|gearless|sans local machine|"
+                                                                     r"elektrisch|hydraulisch", norm(x))), "")
+                niv = next((int(m.group(1)) for x in mx for m in [re.fullmatch(r"(\d{1,3}) acc.*", norm(x))] if m), 0)
+                appareils.append((marque, an_, tech, niv))
+            if appareils:
+                source_parc = "fiches appareil du cahier des charges"
+        n = len(appareils)
+        cpt: dict[str, int] = {}
+        if n:
+            for a in appareils:
+                cpt[a[0]] = cpt.get(a[0], 0) + 1
+            marques = ", ".join(f"{'marque ?' if k == '?' else k} {v}" for k, v in sorted(cpt.items(), key=lambda x: -x[1]))
+            aj("Parc", f"{n} appareil(s) — {marques} ({source_parc})"
+               + (f" — {nb_exclus} appareil(s) EXCLU(S) du marché" if nb_exclus else ""))
+            o = sum(v for k, v in cpt.items() if k.startswith("ORONA"))
+            aj("Orona", f"{o} appareil(s) Orona sur {n} ({pct(o, n)} %)" if o else
+               f"aucun appareil Orona — parc 100 % autres marques", "OK" if o else "ATTENTION")
+            ans = sorted(a[1] for a in appareils if a[1])
+            if ans:
+                ref = self.aujourd_hui.year
+                vieux = sum(1 for x in ans if ref - x > 25)
+                txt = (f"{ans[0]}" if ans[0] == ans[-1] else f"de {ans[0]} à {ans[-1]} — médiane {ans[len(ans) // 2]}")
+                if vieux:
+                    txt += f" — {vieux} appareil(s) de plus de 25 ans (construits avant {ref - 25})"
+                if len(ans) < n:
+                    txt += f" — année inconnue pour {n - len(ans)}"
+                aj("Années de construction", txt, "ATTENTION" if vieux * 3 >= n else "")
+            else:
+                aj("Années de construction", "non précisées dans les documents", "ATTENTION")
+            techs: dict[str, int] = {}
+            for a in appareils:
+                if a[2]:
+                    techs[a[2]] = techs.get(a[2], 0) + 1
+            niv = [a[3] for a in appareils if a[3]]
+            aj("Technique", " — ".join(x for x in (
+                ", ".join(f"{k} {v}" for k, v in sorted(techs.items(), key=lambda x: -x[1])),
+                (f"{niv[0]} niveaux" if min(niv) == max(niv) else f"{min(niv)} à {max(niv)} niveaux") if niv else "") if x))
+        else:
+            nb = sv("Nombre d'ascenseurs")
+            cites = ", ".join(f"{k} ({v}×)" for k, v in sorted(self.marques_texte.items(), key=lambda x: -x[1]))
+            aj("Parc", (f"{nb} appareil(s)" if nb else "nombre d'appareils NON PRÉCISÉ")
+               + (f" — marque(s) citée(s) dans le texte : {cites}" if cites else " — marque NON PRÉCISÉE")
+               + " — pas d'inventaire : le demander", "ATTENTION" if nb or cites else "ALERTE")
+            o = next((v for k, v in self.marques_texte.items() if norm(k) == "orona"), 0)
+            aj("Orona", "Orona cité dans le texte" if o else "Orona non cité", "OK" if o else "")
+            aj("Années de construction", "non précisées dans les documents", "ATTENTION")
+
+        # --- lots, avec le nombre d'appareils par lot quand le lot nomme une marque
+        lots = [r for r in an.resultats if r.cle == "lot"][:8]
+        if lots:
+            reste = dict(cpt)
+            morceaux: list[str] = []
+            multi = -1
+            for r in lots:
+                nl = norm(r.valeur)
+                ms = [k for k in cpt if k != "?" and re.search(r"\b" + re.escape(norm(k)) + r"\b", nl)]
+                if ms:
+                    for k in ms:
+                        reste.pop(k, None)
+                    morceaux.append(f"{r.element} ({'/'.join(ms)}) : {sum(cpt[k] for k in ms)} app.")
+                elif n and multi < 0 and re.search(r"verschillende|multi|divers|autres|andere|overige", nl):
+                    multi = len(morceaux)
+                    morceaux.append(r.element)
+                else:
+                    morceaux.append(f"{r.element} : {r.valeur[:60]}")
+            if multi >= 0:
+                o = sum(v for k, v in reste.items() if k.startswith("ORONA"))
+                morceaux[multi] = (f"{morceaux[multi]} (autres marques) : {sum(reste.values())} app."
+                                   + (f", dont {o} Orona" if o else ""))
+            aj("Lots", " · ".join(morceaux))
+
+        # --- règles de remise
+        rem = next((r for r in an.resultats if r.cle == "date_remise_offres" and r.statut == TROUVE), None)
+        depot = sv("Mode de dépôt")
+        if rem:
+            jours = (dt.date.fromisoformat(rem.donnee[:10]) - self.aujourd_hui).days
+            quand = "DATE DÉPASSÉE" if jours < 0 else ("AUJOURD'HUI" if jours == 0 else f"J-{jours}")
+            aj("Remise des offres", f"{rem.valeur} ({quand})" + (f" — {depot}" if depot else ""),
+               "ALERTE" if jours <= 10 else "")
+        else:
+            aj("Remise des offres", "date limite NON TROUVÉE — à demander" + (f" — {depot}" if depot else ""), "ALERTE")
+        vis = syn.get("VISITE", ("", NON_PRECISE))[1]
+        if vis.startswith("OBLIGATOIRE") or vis.startswith("CONTRADICTION"):
+            aj("Visite", " — ".join(x for x in (vis, sv("Date(s) de visite"),
+                                                 ("attestation " + sv("Attestation de visite").lower()) if sv("Attestation de visite") else "")
+                                    if x), "ALERTE")
+        else:
+            aj("Visite", vis if vis and vis != NON_PRECISE else "non mentionnée")
+        aj("Questions", ("jusqu'au " + sv("Date limite des questions")) if sv("Date limite des questions") else "")
+        pieces = [r for r in an.resultats if r.cle == "piece"]
+        irr = sum(1 for r in pieces if r.niveau == "CRITIQUE")
+        sel = sum(1 for r in an.resultats if r.cle == "selection")
+        elim = sum(1 for r in an.resultats if r.cle == "eliminatoire")
+        aj("Pièces & sélection", " · ".join(x for x in (
+            f"{len(pieces)} pièce(s) à remettre" + (f", dont {irr} sous peine d'irrégularité" if irr else "") if pieces else "",
+            f"{sel} critère(s) de sélection à prouver" if sel else "",
+            f"{elim} clause(s) éliminatoire(s)" if elim else "") if x), "ATTENTION" if irr or elim else "")
+        aj("Garanties", " · ".join(x for x in (("cautionnement " + sv("Cautionnement")) if sv("Cautionnement") else "",
+                                                ("validité de l'offre " + sv("Validité de l'offre")) if sv("Validité de l'offre") else "",
+                                                ("révision des prix : " + sv("Révision des prix")) if sv("Révision des prix") else "",
+                                                ("paiement " + sv("Délai de paiement")) if sv("Délai de paiement") else "") if x))
+        if an.maintenance_presente:
+            aj("Entretien", " · ".join(x for x in (
+                sv("Type de contrat d'entretien"), sv("Fréquence des visites d'entretien"),
+                ("désincarcération " + sv("Délai de désincarcération")) if sv("Délai de désincarcération") else "",
+                ("intervention " + sv("Délai d'intervention")) if sv("Délai d'intervention") else "",
+                ("permanence " + sv("Permanence 24h/24 – 7j/7")) if sv("Permanence 24h/24 – 7j/7") else "") if x))
+        pens = [r for r in an.resultats if r.cle == "penalite"]
+        if pens:
+            sp = sum(1 for p in pens if p.donnee == "sans_plafond")
+            aj("Pénalités", f"{len(pens)} clause(s)" + (f", dont {sp} sans plafond trouvé" if sp else ""),
+               "ATTENTION" if sp else "")
+        autres = [a for a in an.alertes if a[0] in ("CRITIQUE", "ÉLEVÉ")
+                  and not re.match(r"(?:Remise des offres|Date limite de remise|VISITE|Visite|\d+ clause\(s\) éliminatoire|"
+                                   r"\d+ pénalité)", a[1])]
+        aj("À surveiller", " | ".join(a[1] for a in autres[:3]),
+           "ALERTE" if any(a[0] == "CRITIQUE" for a in autres[:3]) else "ATTENTION")
+        ordre = ["Marché", "Client", "Parc", "Orona", "Années de construction", "Technique", "Lots"]  # le parc d'abord
+        L.sort(key=lambda x: ordre.index(x[0]) if x[0] in ordre else len(ordre))
+        return L[:20]
 
     # ----------------------------------------------------------- questions
     def construire_questions(self, an: Analyse) -> list[Question]:

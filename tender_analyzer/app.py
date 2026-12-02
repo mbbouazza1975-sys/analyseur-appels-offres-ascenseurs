@@ -14,7 +14,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QIma
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QFileDialog, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox, QProgressBar, QPushButton,
                                QScrollArea, QSplitter, QStyle, QSystemTrayIcon, QTableWidget, QTableWidgetItem,
-                               QTabWidget, QTextEdit, QVBoxLayout, QWidget, QCheckBox)
+                               QTabWidget, QTextBrowser, QTextEdit, QVBoxLayout, QWidget, QCheckBox)
 
 from . import __version__
 from .dossier import analyser_dossier, date_limite, fichiers_a_analyser
@@ -345,6 +345,9 @@ class Fenetre(QMainWindow):
         split.addWidget(droite)
         split.setSizes([360, 1140])
 
+        self.resume = QTextBrowser()  # résumé décisionnel : 1er onglet
+        self.resume.setOpenLinks(False)
+        self.onglets.addTab(self.resume, "Résumé")
         self.t_synthese = self._table(["Rubrique", "Valeur", "Statut", "Source"])
         self.onglets.addTab(self.t_synthese, "Synthèse")
         for cat in CATEGORIES:
@@ -531,6 +534,18 @@ class Fenetre(QMainWindow):
         self.alertes.setStyleSheet("padding:8px;background:#FFF5F5;border:2px solid #C00000;border-radius:6px;"
                                    if any(n == "CRITIQUE" for n, _ in an.alertes) else
                                    "padding:8px;background:#F2F2F2;border-radius:6px;")
+        # résumé décisionnel
+        fonds = {"ALERTE": ("#FBE5E5", "#990F3D"), "ATTENTION": ("#FDF0E3", "#8A3D0A"), "OK": ("#E3F2E6", "#1E6B34")}
+        lr = ["<h3 style='margin:4px 0 8px'>Résumé décisionnel — faut-il répondre ?</h3>"
+              "<table cellspacing='0' cellpadding='6' width='100%' style='font-size:10.5pt'>"]
+        for rub, txt, sig in an.resume:
+            fond, coul = fonds.get(sig, ("#FFFFFF", "#1F2326"))
+            lr.append(f"<tr><td width='190' style='background:{fond};color:{coul};font-weight:bold;"
+                      f"border-bottom:1px solid #E3E0DC'>{html.escape(rub)}</td>"
+                      f"<td style='background:{fond};border-bottom:1px solid #E3E0DC'>{html.escape(txt)}</td></tr>")
+        lr.append("</table><p style='color:#7A7F85;font-size:9pt'>Calculé par règles, sans IA, à partir des données "
+                  "des onglets suivants : à vérifier avant décision.</p>")
+        self.resume.setHtml("".join(lr))
         # synthèse
         t = self.t_synthese
         t.setRowCount(0)

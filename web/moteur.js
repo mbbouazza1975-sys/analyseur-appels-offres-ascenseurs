@@ -227,6 +227,8 @@ class Regles {
     this.prixMode = new MC(b.prix_mode); this.variantesInterdites = new MC(b.variantes_interdites);
     this.composants = m(b.composants); this.actions = m(b.actions);
     this.obligation = new MC(b.obligation); this.option = new MC(b.option); this.equivalent = new MC(b.equivalent);
+    this.marques = b.marques; this.fabricants = b.fabricants || [];
+    this.reFabricants = this.fabricants.length ? new RegExp("\\b(" + this.fabricants.slice().sort((a, c) => c.length - a.length).map(esc).join("|") + ")\\b", "gi") : null;
     this.reMarques = new RegExp("\\b(" + b.marques.slice().sort((a, c) => c.length - a.length).map(esc).join("|") + ")\\b", "gi");
   }
 }
@@ -256,7 +258,7 @@ class Analyseur {
 
   analyser(documents) {
     this.res = [];
-    const an = { documents, resultats: [], questions: [], alertes: [], synthese: [], tableaux: [], maintenancePresente: false, nbPhrases: 0, langue: "",
+    const an = { documents, resultats: [], questions: [], alertes: [], synthese: [], tableaux: [], maintenancePresente: false, nbPhrases: 0, langue: "", resume: [],
       dateAnalyse: new Date().toLocaleString("fr-BE") };
     const vus = {};
     for (const d of documents) { if (d.hash && vus[d.hash]) d.doublonDe = vus[d.hash]; else if (d.hash) vus[d.hash] = d.nom; }
@@ -282,6 +284,15 @@ class Analyseur {
     this.section = null; this.dernierePiece = null; this.piecesVues = new Set();
     this.tableaux = [];
     this.procedureNegociee = phrases.some(ph => ph.n.includes("negociee"));
+    // marques de fabricants citées dans le texte (nb de phrases) : repli du résumé sans inventaire
+    this.marquesTexte = new Map();
+    if (this.r.reFabricants) {
+      const canon = new Map(this.r.fabricants.map(x => [norm(x), x]));
+      for (const ph of phrases) {
+        const vus = new Set([...ph.texte.matchAll(this.r.reFabricants)].map(m => canon.get(norm(m[0])) ?? m[0]));
+        for (const k of vus) this.marquesTexte.set(k, (this.marquesTexte.get(k) || 0) + 1);
+      }
+    }
     for (const ph of phrases) {
       if (RE_TOC.test(ph.texte)) continue;
       this.majSection(ph); this.dPieces(ph); this.dSelection(ph);
@@ -291,7 +302,7 @@ class Analyseur {
     this.enTete(phrases); this.piecesGlobales(phrases); this.tableauxDocuments(documents); this.syntheseVisite(); this.inventaire(documents, phrases); this.fusionnerContacts(); this.dedoublonner(); this.contradictions();
     an.resultats = this.res;
     an.tableaux = this.tableauxChecklist().concat(this.tableaux);
-    an.synthese = this.construireSynthese(an); an.questions = this.construireQuestions(an); an.alertes = this.construireAlertes(an);
+    an.synthese = this.construireSynthese(an); an.questions = this.construireQuestions(an); an.alertes = this.construireAlertes(an); an.resume = this.construireResume(an);
     const ordre = Object.fromEntries(CATEGORIES.map((c, i) => [c, i]));
     an.resultats.sort((a, b) => (ordre[a.categorie] ?? 99) - (ordre[b.categorie] ?? 99) || NIVEAUX.indexOf(a.niveau) - NIVEAUX.indexOf(b.niveau));
     return an;
@@ -1005,6 +1016,155 @@ class Analyseur {
     const co = rs.filter(r => r.categorie === "Contradictions").length;
     aj("Contradictions", [co ? `${co} à clarifier` : "aucune détectée", co ? A_CONFIRMER : TROUVE, ""]);
     return L;
+  }
+
+  // résumé décisionnel (≤ 20 lignes) — identique à construire_resume (moteur.py)
+  construireResume(an) {
+    const L = [], rs = an.resultats;
+    const syn = new Map(an.synthese.map(s => [s[0], s]));
+    const sv = rub => { const s = syn.get(rub); return s && s[2] !== NON_TROUVE && s[1] !== NON_PRECISE ? s[1] : ""; };
+    const aj = (rub, txt, sig = "") => { if (txt) L.push([rub, txt.length <= 240 ? txt : txt.slice(0, 239) + "…", sig]); };
+    const pct = (a, b) => Math.floor(100 * a / b + 0.5);
+    const cap = s => { s = s.trim(); return s.slice(0, 1).toUpperCase() + s.slice(1).toLowerCase(); };
+    const jn = (sep, arr) => arr.filter(x => x).join(sep);
+    const avec = (pref, v) => v ? pref + v : "";
+    // --- le marché
+    aj("Marché", sv("Objet du marché").slice(0, 170));
+    aj("Client", jn(" — ", [sv("Pouvoir adjudicateur / maître d'ouvrage"), sv("Lieu d'exécution").slice(0, 90), avec("réf. ", sv("Référence"))]));
+    const rec = sv("Reconduction / préavis");
+    aj("Procédure / durée", jn(" · ", [sv("Procédure"), avec("durée ", sv("Durée du contrat / des prestations")),
+      avec("début ", sv("Début des prestations")), avec("reconduction / préavis ", rec)]));
+    aj("Montant / prix", jn(" · ", [avec("maximum ", sv("Montant maximal")), avec("estimé ", sv("Montant estimé / seuil")),
+      sv("Mode de fixation des prix"), avec("attribution : ", sv("Critères d'attribution"))]));
+    // --- le parc : inventaire (tableur) sinon fiches appareil du texte
+    const appareils = []; // [marque, année, technique, niveaux]
+    let sourceParc = "";
+    const inv = an.tableaux.find(t => t.type === "inventaire");
+    if (inv) {
+      const nc = inv.colonnes.map(c => norm(c));
+      const col = rx => { const k = nc.findIndex(c => rx.test(c)); return k < 0 ? null : k; };
+      const km = col(/merk|marque|fabrikant|fabricant/), ka = col(/bouwjaar|annee|jaar|year|mise en service/);
+      const kt = col(/techn|aandrijving|entrainement/), ks = col(/stopplaats|arret|niveau|acces|verdiep/);
+      for (const l of inv.lignes) {
+        const marque = km !== null && l[km].trim() ? (l[km].trim().toUpperCase().split(/[\s(\-]/)[0] || "?") : "?";
+        const m = ka !== null ? l[ka].match(/(?:19|20)\d\d/) : null;
+        const s = ks !== null ? l[ks].match(/\d{1,3}/) : null;
+        appareils.push([marque, m ? parseInt(m[0], 10) : 0, kt !== null ? cap(l[kt]) : "", s ? parseInt(s[0], 10) : 0]);
+      }
+      sourceParc = "inventaire " + inv.titre.split(" — ").pop();
+    }
+    const exclusTxt = rs.filter(r => r.cle === "appareil_exclu").map(r => r.valeur).join(" ");
+    const nbExclus = rs.filter(r => r.cle === "appareil_exclu").length;
+    if (!appareils.length) {
+      const noms = new Set(this.r.marques.map(x => norm(x)));
+      for (const r of rs) {
+        if (r.cle !== "appareil") continue;
+        const mx = r.valeur.split(" · ");
+        const num = mx.find(x => x.toLowerCase().startsWith("n°")) || "";
+        const dig = num.match(/\d{3,}/);
+        if (dig && new RegExp("\\b" + dig[0] + "\\b").test(exclusTxt)) continue; // appareil exclu du marché
+        const marque = noms.has(norm(mx[0])) ? mx[0].toUpperCase() : "?";
+        const a = mx.find(x => /^(?:19|20)\d\d$/.test(x));
+        const tech = mx.slice(0, 2).find(x => /^(?:electrique|hydraulique|traction|gearless|sans local machine|elektrisch|hydraulisch)$/.test(norm(x)));
+        let niv = 0;
+        for (const x of mx) { const m = norm(x).match(/^(\d{1,3}) acc.*$/); if (m) { niv = parseInt(m[1], 10); break; } }
+        appareils.push([marque, a ? parseInt(a, 10) : 0, tech ? cap(tech) : "", niv]);
+      }
+      if (appareils.length) sourceParc = "fiches appareil du cahier des charges";
+    }
+    const n = appareils.length;
+    const cpt = new Map();
+    const parCompte = mp => [...mp.entries()].sort((a, b) => b[1] - a[1]);
+    if (n) {
+      for (const a of appareils) cpt.set(a[0], (cpt.get(a[0]) || 0) + 1);
+      const marques = parCompte(cpt).map(([k, v]) => `${k === "?" ? "marque ?" : k} ${v}`).join(", ");
+      aj("Parc", `${n} appareil(s) — ${marques} (${sourceParc})` + (nbExclus ? ` — ${nbExclus} appareil(s) EXCLU(S) du marché` : ""));
+      let o = 0; for (const [k, v] of cpt) if (k.startsWith("ORONA")) o += v;
+      aj("Orona", o ? `${o} appareil(s) Orona sur ${n} (${pct(o, n)} %)` : "aucun appareil Orona — parc 100 % autres marques", o ? "OK" : "ATTENTION");
+      const ans = appareils.map(a => a[1]).filter(x => x).sort((a, b) => a - b);
+      if (ans.length) {
+        const ref = this.today.getFullYear();
+        const vieux = ans.filter(x => ref - x > 25).length;
+        let txt = ans[0] === ans[ans.length - 1] ? `${ans[0]}` : `de ${ans[0]} à ${ans[ans.length - 1]} — médiane ${ans[Math.floor(ans.length / 2)]}`;
+        if (vieux) txt += ` — ${vieux} appareil(s) de plus de 25 ans (construits avant ${ref - 25})`;
+        if (ans.length < n) txt += ` — année inconnue pour ${n - ans.length}`;
+        aj("Années de construction", txt, vieux * 3 >= n ? "ATTENTION" : "");
+      } else aj("Années de construction", "non précisées dans les documents", "ATTENTION");
+      const techs = new Map();
+      for (const a of appareils) if (a[2]) techs.set(a[2], (techs.get(a[2]) || 0) + 1);
+      const niv = appareils.map(a => a[3]).filter(x => x);
+      const mn = Math.min(...niv), mxn = Math.max(...niv);
+      aj("Technique", jn(" — ", [parCompte(techs).map(([k, v]) => `${k} ${v}`).join(", "),
+        niv.length ? (mn === mxn ? `${niv[0]} niveaux` : `${mn} à ${mxn} niveaux`) : ""]));
+    } else {
+      const nb = sv("Nombre d'ascenseurs");
+      const cites = parCompte(this.marquesTexte).map(([k, v]) => `${k} (${v}×)`).join(", ");
+      aj("Parc", (nb ? `${nb} appareil(s)` : "nombre d'appareils NON PRÉCISÉ")
+        + (cites ? ` — marque(s) citée(s) dans le texte : ${cites}` : " — marque NON PRÉCISÉE")
+        + " — pas d'inventaire : le demander", nb || cites ? "ATTENTION" : "ALERTE");
+      let o = 0; for (const [k, v] of this.marquesTexte) if (norm(k) === "orona") { o = v; break; }
+      aj("Orona", o ? "Orona cité dans le texte" : "Orona non cité", o ? "OK" : "");
+      aj("Années de construction", "non précisées dans les documents", "ATTENTION");
+    }
+    // --- lots, avec le nombre d'appareils par lot quand le lot nomme une marque
+    const lots = rs.filter(r => r.cle === "lot").slice(0, 8);
+    if (lots.length) {
+      const reste = new Map(cpt), morceaux = [];
+      let multi = -1;
+      for (const r of lots) {
+        const nl = norm(r.valeur);
+        const ms = [...cpt.keys()].filter(k => k !== "?" && new RegExp("\\b" + esc(norm(k)) + "\\b").test(nl));
+        if (ms.length) {
+          for (const k of ms) reste.delete(k);
+          morceaux.push(`${r.element} (${ms.join("/")}) : ${ms.reduce((t, k) => t + cpt.get(k), 0)} app.`);
+        } else if (n && multi < 0 && /verschillende|multi|divers|autres|andere|overige/.test(nl)) {
+          multi = morceaux.length; morceaux.push(r.element);
+        } else morceaux.push(`${r.element} : ${r.valeur.slice(0, 60)}`);
+      }
+      if (multi >= 0) {
+        let o = 0, tot = 0; for (const [k, v] of reste) { tot += v; if (k.startsWith("ORONA")) o += v; }
+        morceaux[multi] = `${morceaux[multi]} (autres marques) : ${tot} app.` + (o ? `, dont ${o} Orona` : "");
+      }
+      aj("Lots", morceaux.join(" · "));
+    }
+    // --- règles de remise
+    const rem = rs.find(r => r.cle === "date_remise_offres" && r.statut === TROUVE);
+    const depot = sv("Mode de dépôt");
+    if (rem) {
+      const [y, m, d] = rem.donnee.slice(0, 10).split("-").map(Number);
+      const t = new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate());
+      const jours = Math.round((new Date(y, m - 1, d) - t) / 86400000);
+      const quand = jours < 0 ? "DATE DÉPASSÉE" : jours === 0 ? "AUJOURD'HUI" : `J-${jours}`;
+      aj("Remise des offres", `${rem.valeur} (${quand})` + (depot ? ` — ${depot}` : ""), jours <= 10 ? "ALERTE" : "");
+    } else aj("Remise des offres", "date limite NON TROUVÉE — à demander" + (depot ? ` — ${depot}` : ""), "ALERTE");
+    const vis = (syn.get("VISITE") || ["", NON_PRECISE])[1];
+    if (vis.startsWith("OBLIGATOIRE") || vis.startsWith("CONTRADICTION"))
+      aj("Visite", jn(" — ", [vis, sv("Date(s) de visite"), avec("attestation ", sv("Attestation de visite").toLowerCase())]), "ALERTE");
+    else aj("Visite", vis && vis !== NON_PRECISE ? vis : "non mentionnée");
+    aj("Questions", avec("jusqu'au ", sv("Date limite des questions")));
+    const pieces = rs.filter(r => r.cle === "piece");
+    const irr = pieces.filter(r => r.niveau === "CRITIQUE").length;
+    const sel = rs.filter(r => r.cle === "selection").length, elim = rs.filter(r => r.cle === "eliminatoire").length;
+    aj("Pièces & sélection", jn(" · ", [pieces.length ? `${pieces.length} pièce(s) à remettre` + (irr ? `, dont ${irr} sous peine d'irrégularité` : "") : "",
+      sel ? `${sel} critère(s) de sélection à prouver` : "", elim ? `${elim} clause(s) éliminatoire(s)` : ""]), irr || elim ? "ATTENTION" : "");
+    aj("Garanties", jn(" · ", [avec("cautionnement ", sv("Cautionnement")), avec("validité de l'offre ", sv("Validité de l'offre")),
+      avec("révision des prix : ", sv("Révision des prix")), avec("paiement ", sv("Délai de paiement"))]));
+    if (an.maintenancePresente)
+      aj("Entretien", jn(" · ", [sv("Type de contrat d'entretien"), sv("Fréquence des visites d'entretien"),
+        avec("désincarcération ", sv("Délai de désincarcération")), avec("intervention ", sv("Délai d'intervention")),
+        avec("permanence ", sv("Permanence 24h/24 – 7j/7"))]));
+    const pens = rs.filter(r => r.cle === "penalite");
+    if (pens.length) {
+      const sp = pens.filter(p => p.donnee === "sans_plafond").length;
+      aj("Pénalités", `${pens.length} clause(s)` + (sp ? `, dont ${sp} sans plafond trouvé` : ""), sp ? "ATTENTION" : "");
+    }
+    const autres = an.alertes.filter(a => (a[0] === "CRITIQUE" || a[0] === "ÉLEVÉ")
+      && !/^(?:Remise des offres|Date limite de remise|VISITE|Visite|\d+ clause\(s\) éliminatoire|\d+ pénalité)/.test(a[1])).slice(0, 3);
+    aj("À surveiller", autres.map(a => a[1]).join(" | "), autres.some(a => a[0] === "CRITIQUE") ? "ALERTE" : "ATTENTION");
+    const ordre = ["Marché", "Client", "Parc", "Orona", "Années de construction", "Technique", "Lots"]; // le parc d'abord
+    const rang = x => { const i = ordre.indexOf(x[0]); return i < 0 ? ordre.length : i; };
+    L.sort((a, b) => rang(a) - rang(b));
+    return L.slice(0, 20);
   }
 
   construireQuestions(an) {

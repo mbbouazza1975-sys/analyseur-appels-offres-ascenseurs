@@ -16,6 +16,12 @@ UTILISER — LE PLUS SIMPLE : « Analyser un dossier… »
   Une notification Windows s'affiche : cliquer dessus ouvre le rapport (ou bouton « Ouvrir le dernier rapport »).
   Les fichiers dont le nom commence par « Rapport analyse » ne sont jamais réanalysés.
 
+LIRE D'ABORD LE « RÉSUMÉ » (1er onglet, 1re feuille Excel, haut du rapport HTML)
+  20 lignes maximum pour décider s'il faut répondre : marché, client, parc (marques, nombre,
+  années de construction, appareils Orona, répartition par lot), puis date limite (J-xx), visite,
+  pièces, garanties, entretien, pénalités. Rouge = ALERTE, orange = ATTENTION, vert = OK.
+  Toujours vérifier dans les onglets de détail avant de décider.
+
 UTILISER — DOCUMENTS UN PAR UN
   1. Glisser-déposer les documents (ou un dossier complet) dans le cadre de gauche.
      Formats : PDF (y compris scannés, grâce à l'OCR), Word (.doc et .docx), Excel (.xlsx), texte, images.

@@ -68,8 +68,22 @@ def _cellule(v):
 
 def exporter_excel(an: Analyse, chemin: str) -> None:
     wb = Workbook()
-    ws = wb.active
-    ws.title = "Synthèse"
+    if getattr(an, "resume", None):  # 1re feuille : résumé décisionnel
+        wr = wb.active
+        wr.title = "Résumé"
+        wr["A1"] = "Résumé décisionnel — faut-il répondre ?"
+        wr["A1"].font = Font(bold=True, size=14, color="1F3864")
+        fonds = {"ALERTE": "F8CBAD", "ATTENTION": "FCE4D6", "OK": "C6EFCE"}
+        for i, (rub, txt, sig) in enumerate(an.resume, 3):
+            a, b = wr.cell(i, 1, rub), wr.cell(i, 2, _cellule(txt))
+            a.font, b.alignment = Font(bold=True), WRAP
+            if sig in fonds:
+                a.fill = b.fill = PatternFill("solid", fgColor=fonds[sig])
+        wr.column_dimensions["A"].width, wr.column_dimensions["B"].width = 26, 120
+        ws = wb.create_sheet("Synthèse")
+    else:
+        ws = wb.active
+        ws.title = "Synthèse"
     ws["A1"] = "Analyseur d'appels d'offres ascenseurs — Synthèse"
     ws["A1"].font = Font(bold=True, size=14, color="1F3864")
     ws["A2"] = (f"Analyse du {an.date_analyse} — {len(an.documents)} document(s) — {an.nb_phrases} phrases lues. "

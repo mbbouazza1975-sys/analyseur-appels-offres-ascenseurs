@@ -36,6 +36,7 @@ process.stdout.write(JSON.stringify({
   synthese: an.synthese.map(s => [s[0], s[1], s[2]]),
   alertes: an.alertes,
   langue: an.langue,
+  resume: (an.resume || []).map(x => [x[0], x[1], x[2]]),
   tableaux: (an.tableaux || []).map(t => [t.titre, t.type, t.colonnes, t.lignes]),
 }));
 """
@@ -59,6 +60,7 @@ def comparer(chemins: list[Path], aujourd_hui: dt.date = dt.date(2026, 1, 15), t
           "synthese": [[s[0], s[1], s[2]] for s in an.synthese],
           "alertes": [list(a) for a in an.alertes],
           "langue": an.langue,
+          "resume": [list(x) for x in an.resume],
           "tableaux": [[t["titre"], t["type"], t["colonnes"], t["lignes"]] for t in an.tableaux]}
     tmp = tmp or Path(__file__).resolve().parent / "_parite_tmp"
     tmp.mkdir(exist_ok=True)
@@ -77,6 +79,8 @@ def comparer(chemins: list[Path], aujourd_hui: dt.date = dt.date(2026, 1, 15), t
     # seule différence voulue : la version web n'a pas d'OCR
     js["alertes"] = [[a[0], a[1].replace("(scans : OCR non disponible dans la version web)", "(scans sans OCR / erreurs)")]
                      for a in js["alertes"]]
+    js["resume"] = [[r[0], r[1].replace("(scans : OCR non disponible dans la version web)", "(scans sans OCR / erreurs)"), r[2]]
+                    for r in js["resume"]]
     ecarts = []
     sp, sj = {tuple(x) for x in py["resultats"]}, {tuple(x) for x in js["resultats"]}
     ecarts += [f"Python seul : {x}" for x in sorted(sp - sj)]
@@ -87,6 +91,12 @@ def comparer(chemins: list[Path], aujourd_hui: dt.date = dt.date(2026, 1, 15), t
                 ecarts.append(f"Synthèse ≠ : PY {a} | JS {b}")
         if len(py["synthese"]) != len(js["synthese"]):
             ecarts.append(f"Synthèse : {len(py['synthese'])} lignes (PY) ≠ {len(js['synthese'])} (JS)")
+    if py["resume"] != js["resume"]:
+        for a, b in zip(py["resume"], js["resume"]):
+            if a != b:
+                ecarts.append(f"Résumé ≠ : PY {a} | JS {b}")
+        if len(py["resume"]) != len(js["resume"]):
+            ecarts.append(f"Résumé : {len(py['resume'])} lignes (PY) ≠ {len(js['resume'])} (JS)")
     if py["langue"] != js["langue"]:
         ecarts.append(f"Langue ≠ : PY {py['langue']} | JS {js['langue']}")
     if py["tableaux"] != js["tableaux"]:

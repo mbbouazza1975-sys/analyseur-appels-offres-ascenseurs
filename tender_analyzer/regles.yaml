@@ -359,6 +359,9 @@ obligation: [doit, doivent, devra, devront, est demandé, sont demandés, est ex
 option: [en option, option, optionnel, optionnelle, facultatif, facultative, variante, variantes, poste à option,
          optie, facultatieve, variant]
 equivalent: [ou équivalent, ou équivalente, ou similaire, of gelijkwaardig]
+# fabricants d'ascenseurs (résumé décisionnel : marques citées dans le texte quand il n'y a pas d'inventaire)
+fabricants: [Orona, Otis, Schindler, Kone, ThyssenKrupp, TK Elevator, TKE, Mitsubishi, Fujitec, Hitachi, Kleemann,
+             Sodimas, Stannah, Cibes, Aritco, Hidral, Doppler, Cosmolift, GMV, Schmitt, Lödige, Coopman]
 marques: [Orona, Otis, Schindler, Kone, ThyssenKrupp, TK Elevator, TKE, Mitsubishi, Fujitec, Hitachi,
           Sodimas, Wittur, Fermator, Selcom, Ziehl-Abegg, Montanari, Sassi, GMV, Bucher, Blain, Leistritz,
           Kollmorgen, Dynatech, Coire, Liftinstituut, Vinçotte, AIB-Vinçotte, BTV, Socotec, OCB, SGS, Apragaz]
