@@ -35,7 +35,13 @@ PWA_HEAD = f"""<link rel="manifest" href="manifest.webmanifest">
 PWA_SCRIPT = """<script>
 {
   // Application installable : fonctionne hors ligne après la première ouverture.
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  // nouvelle version publiée : le nouveau service worker prend la main → recharger une fois la page
+  if ("serviceWorker" in navigator) {
+    const avait = !!navigator.serviceWorker.controller;
+    let recharge = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (avait && !recharge) { recharge = true; location.reload(); } });
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  }
   const bh = document.querySelector("#bh");
   if (bh) {
     bh.textContent = "Installer l'application sur cet ordinateur"; bh.hidden = true;
@@ -130,8 +136,16 @@ self.addEventListener("activate", e => {{
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
   self.clients.claim();
 }});
+// page (navigation) : RÉSEAU D'ABORD pour toujours avoir la dernière version, le cache seulement hors ligne ;
+// bibliothèques et icônes : cache d'abord
 self.addEventListener("fetch", e => {{
   if (e.request.method !== "GET") return;
+  if (e.request.mode === "navigate" || new URL(e.request.url).pathname.endsWith("/index.html")) {{
+    e.respondWith(fetch(e.request, {{ cache: "no-cache" }}).then(r => {{
+      const copie = r.clone(); caches.open(CACHE).then(c => c.put("index.html", copie)); return r;
+    }}).catch(() => caches.match("index.html")));
+    return;
+  }}
   e.respondWith(caches.match(e.request, {{ ignoreSearch: true }}).then(r => r || fetch(e.request)));
 }});
 """

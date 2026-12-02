@@ -133,6 +133,7 @@ class Analyse:
     nb_phrases: int = 0
     langue: str = ""
     resume: list = field(default_factory=list)  # (rubrique, texte, signal) — résumé décisionnel ≤ 20 lignes
+    resume_texte: list = field(default_factory=list)  # [(titre, paragraphe)] — le même résumé, rédigé
     date_analyse: str = ""
 
     def par_categorie(self, cat: str) -> list[Resultat]:
@@ -622,6 +623,7 @@ class Analyseur:
         an.questions = self.construire_questions(an)
         an.alertes = self.construire_alertes(an)
         an.resume = self.construire_resume(an)
+        an.resume_texte = self.construire_texte(an)
         ordre = {c: i for i, c in enumerate(CATEGORIES)}
         an.resultats.sort(key=lambda r: (ordre.get(r.categorie, 99), NIVEAUX.index(r.niveau) if r.niveau in NIVEAUX else 9))
         return an
@@ -1759,6 +1761,7 @@ class Analyseur:
             if appareils:
                 source_parc = "fiches appareil du cahier des charges"
         n = len(appareils)
+        self.parc_appareils, self.parc_source = appareils, source_parc
         cpt: dict[str, int] = {}
         if n:
             for a in appareils:
@@ -1872,6 +1875,110 @@ class Analyseur:
         ordre = ["Marché", "Client", "Parc", "Orona", "Années de construction", "Technique", "Lots"]  # le parc d'abord
         L.sort(key=lambda x: ordre.index(x[0]) if x[0] in ordre else len(ordre))
         return L[:20]
+
+    # ----------------------------------------------------------- résumé rédigé (paragraphes)
+    def construire_texte(self, an: Analyse) -> list[tuple[str, str]]:
+        """Le résumé décisionnel rédigé en phrases : le marché, les ascenseurs, la remise, l'exécution, la vigilance."""
+        syn = {s[0]: s for s in an.synthese}
+        res = {r: t for r, t, _ in an.resume}
+
+        def sv(rub):
+            s = syn.get(rub)
+            return s[1] if s and s[2] != NON_TROUVE and s[1] != NON_PRECISE else ""
+
+        def phr(*xs):
+            return " ".join(x for x in xs if x)
+
+        P: list[tuple[str, str]] = []
+        # --- le marché
+        proc, objet, pa = sv("Procédure"), sv("Objet du marché"), sv("Pouvoir adjudicateur / maître d'ouvrage")
+        genre = "un accord-cadre" if re.search(r"raamovereenkomst|accord-cadre|accord cadre", norm(proc + " " + objet)) \
+            else "un marché"
+        s1 = ((pa or "Le pouvoir adjudicateur (non identifié)") + f" lance {genre}" + (f" ({proc})" if proc else "")
+              + (f" : « {objet.rstrip('. ')} »" if objet else "")
+              + (f", référence {sv('Référence')}" if sv("Référence") else "") + ".")
+        duree, debut, rec = sv("Durée du contrat / des prestations"), sv("Début des prestations"), sv("Reconduction / préavis")
+        s2 = (f"Durée : {duree}" + (f", à partir du {debut}" if debut else "") + (f" ; reconduction / préavis : {rec}" if rec else "")
+              + ".") if duree else (f"Début des prestations : {debut}." if debut else "")
+        mx, est = sv("Montant maximal"), sv("Montant estimé / seuil")
+        prix, att = sv("Mode de fixation des prix"), sv("Critères d'attribution")
+        P.append(("Le marché", phr(s1, s2, f"Montant maximal : {mx}." if mx else "", f"Montant estimé : {est}." if est else "",
+                                   f"Prix : {prix}." if prix else "", f"Attribution : {att}." if att else "")))
+        # --- les ascenseurs
+        app, src = getattr(self, "parc_appareils", []), getattr(self, "parc_source", "")
+        lots = res.get("Lots", "")
+        n = len(app)
+        if n:
+            cpt: dict[str, int] = {}
+            for a in app:
+                cpt[a[0]] = cpt.get(a[0], 0) + 1
+            tri = sorted(cpt.items(), key=lambda x: -x[1])
+            lieu = sv("Lieu d'exécution")
+            s1 = (f"Le marché porte sur {n} appareil(s)" + (f" ({lieu})" if lieu else "") + ", d'après "
+                  + ("l'" if src.startswith("inventaire") else "les ") + src + ".")
+            s2 = "Marques : " + ", ".join(f"{'marque inconnue' if k == '?' else k} ({v})" for k, v in tri) + "."
+            o = sum(v for k, v in cpt.items() if k.startswith("ORONA"))
+            autres = [k for k, _ in tri if not k.startswith("ORONA") and k != "?"][:2]
+            s3 = (f"Orona est présent avec {o} appareil(s), soit {int(100 * o / n + 0.5)} % du parc." if o else
+                  "Aucun appareil Orona : tout le parc est d'autres marques"
+                  + (f" (surtout {' et '.join(autres)})" if autres else "") + ".")
+            ans = sorted(a[1] for a in app if a[1])
+            if ans:
+                ref = self.aujourd_hui.year
+                vieux = sum(1 for x in ans if ref - x > 25)
+                s4 = ((f"Année de construction : {ans[0]}" if ans[0] == ans[-1] else
+                       f"Construits entre {ans[0]} et {ans[-1]} (médiane {ans[len(ans) // 2]})")
+                      + (f", dont {vieux} de plus de 25 ans" if vieux else "")
+                      + (f" ; année inconnue pour {n - len(ans)}" if len(ans) < n else "") + ".")
+            else:
+                s4 = "Les années de construction ne sont pas précisées."
+            nex = sum(1 for r in an.resultats if r.cle == "appareil_exclu")
+            P.append(("Les ascenseurs", phr(s1, s2, s3, s4, f"Technique : {res['Technique']}." if res.get("Technique") else "",
+                                            f"Répartition par lot : {lots}." if lots else "",
+                                            f"{nex} appareil(s) cité(s) sont EXCLUS du marché." if nex else "")))
+        else:
+            P.append(("Les ascenseurs", phr(f"Parc : {res.get('Parc', '')}.", "Les années de construction ne sont pas précisées.",
+                                            f"Répartition par lot : {lots}." if lots else "")))
+        # --- remettre offre
+        rem = next((r for r in an.resultats if r.cle == "date_remise_offres" and r.statut == TROUVE), None)
+        depot = sv("Mode de dépôt")
+        if rem:
+            jours = (dt.date.fromisoformat(rem.donnee[:10]) - self.aujourd_hui).days
+            quand = "date dépassée" if jours < 0 else ("aujourd'hui" if jours == 0 else f"dans {jours} jour(s)")
+            s1 = f"Remise des offres au plus tard le {rem.valeur} ({quand})" + (f", par : {depot}" if depot else "") + "."
+        else:
+            s1 = "La date limite de remise des offres n'a pas été trouvée : à demander."
+        vis = syn.get("VISITE", ("", NON_PRECISE))[1]
+        if vis.startswith("OBLIGATOIRE"):
+            dv, at = sv("Date(s) de visite"), sv("Attestation de visite")
+            s2 = "Visite des lieux OBLIGATOIRE" + (f" ({dv})" if dv else "") + (f", attestation {at.lower()}" if at else "") + "."
+        elif vis.startswith("CONTRADICTION"):
+            s2 = "Visite des lieux : obligatoire ou facultative selon les documents, à clarifier."
+        elif vis and vis != NON_PRECISE and not vis.startswith("NON MENTION"):
+            s2 = f"Visite des lieux : {vis.lower()}."
+        else:
+            s2 = "Aucune visite des lieux n'est mentionnée."
+        q = sv("Date limite des questions")
+        pieces = [r for r in an.resultats if r.cle == "piece"]
+        irr = sum(1 for r in pieces if r.niveau == "CRITIQUE")
+        sel = sum(1 for r in an.resultats if r.cle == "selection")
+        elim = sum(1 for r in an.resultats if r.cle == "eliminatoire")
+        s4 = ""
+        if pieces or sel or elim:
+            s4 = ("Offre à constituer : " + " ; ".join(x for x in (
+                f"{len(pieces)} pièce(s) à joindre" + (f", dont {irr} sous peine d'irrégularité" if irr else "") if pieces else "",
+                f"{sel} critère(s) de sélection à prouver" if sel else "",
+                f"{elim} clause(s) éliminatoire(s) à respecter" if elim else "") if x) + ".")
+        P.append(("Pour remettre offre", phr(s1, s2, f"Questions possibles jusqu'au {q}." if q else "", s4,
+                                              f"Garanties et paiement : {res['Garanties']}." if res.get("Garanties") else "")))
+        # --- exécution
+        ex = phr(f"Entretien : {res['Entretien']}." if res.get("Entretien") else "",
+                 f"Pénalités : {res['Pénalités']}." if res.get("Pénalités") else "")
+        if ex:
+            P.append(("Exécution", ex))
+        if res.get("À surveiller"):
+            P.append(("À surveiller", res["À surveiller"] + "."))
+        return P
 
     # ----------------------------------------------------------- questions
     def construire_questions(self, an: Analyse) -> list[Question]:

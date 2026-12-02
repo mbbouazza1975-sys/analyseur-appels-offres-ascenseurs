@@ -30,3 +30,11 @@ def test_resume_demo_inventaire():
     an = analyser_documents(docs, aujourd_hui=dt.date(2026, 1, 15))
     parc = dict((r, t) for r, t, _ in an.resume)["Parc"]
     assert "appareil" in parc
+
+
+@pytest.mark.parametrize("f", FICHIERS, ids=lambda f: f.name)
+def test_texte_redige(f):
+    an = analyser_documents([extraire(f, tessdata=None)], aujourd_hui=dt.date(2026, 1, 15))
+    titres = [t for t, _ in an.resume_texte]
+    assert titres[:3] == ["Le marché", "Les ascenseurs", "Pour remettre offre"]
+    assert all(p.endswith(".") and len(p) > 20 for _, p in an.resume_texte)

@@ -74,7 +74,15 @@ def exporter_excel(an: Analyse, chemin: str) -> None:
         wr["A1"] = "Résumé décisionnel — faut-il répondre ?"
         wr["A1"].font = Font(bold=True, size=14, color="1F3864")
         fonds = {"ALERTE": "F8CBAD", "ATTENTION": "FCE4D6", "OK": "C6EFCE"}
-        for i, (rub, txt, sig) in enumerate(an.resume, 3):
+        lig = 3
+        for t, p in getattr(an, "resume_texte", []):  # le texte rédigé d'abord
+            wr.cell(lig, 1, t).font = Font(bold=True, color="990F3D")
+            c = wr.cell(lig, 2, _cellule(p))
+            c.alignment = WRAP
+            wr.row_dimensions[lig].height = 15 * (1 + len(p) // 110)
+            lig += 1
+        lig += 1
+        for i, (rub, txt, sig) in enumerate(an.resume, lig):
             a, b = wr.cell(i, 1, rub), wr.cell(i, 2, _cellule(txt))
             a.font, b.alignment = Font(bold=True), WRAP
             if sig in fonds:

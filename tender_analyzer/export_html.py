@@ -32,6 +32,7 @@ h3{font-size:15px;margin:22px 0 8px}
 .avert{font-size:12px;color:#7a7f85;margin-top:6px}
 nav{font-size:13px;margin:10px 0 0}
 nav a{color:#990f3d;text-decoration:none;margin-right:14px}
+.texte-resume{font-size:15px;line-height:1.6;margin:0 0 14px}.texte-resume p{margin:0 0 9px}.texte-resume b{color:#990f3d}
 .resume{border:2px solid #1f2326;border-radius:6px;margin:0 0 8px}
 .resume td{padding:6px 10px;border-bottom:1px solid #ebe8e4}
 .resume td.rub{width:22%;white-space:nowrap}
@@ -143,7 +144,10 @@ def generer_html(an: Analyse, titre: str = "") -> str:
 
     # ---- résumé décisionnel : « faut-il répondre ? » en 20 lignes max
     if getattr(an, "resume", None):
-        a("<h2 id='resume'>Résumé décisionnel <span class='nb'>(faut-il répondre ?)</span></h2><table class='resume'>")
+        a("<h2 id='resume'>Résumé décisionnel <span class='nb'>(faut-il répondre ?)</span></h2>")
+        if getattr(an, "resume_texte", None):
+            a("<div class='texte-resume'>" + "".join(f"<p><b>{_e(t)}.</b> {_e(p)}</p>" for t, p in an.resume_texte) + "</div>")
+        a("<table class='resume'>")
         for rub, txt, sig in an.resume:
             a(f"<tr class='{_e(sig)}'><td class='rub'>{_e(rub)}</td><td>{_e(txt)}</td></tr>")
         a("</table>")

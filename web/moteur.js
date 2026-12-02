@@ -258,7 +258,7 @@ class Analyseur {
 
   analyser(documents) {
     this.res = [];
-    const an = { documents, resultats: [], questions: [], alertes: [], synthese: [], tableaux: [], maintenancePresente: false, nbPhrases: 0, langue: "", resume: [],
+    const an = { documents, resultats: [], questions: [], alertes: [], synthese: [], tableaux: [], maintenancePresente: false, nbPhrases: 0, langue: "", resume: [], resumeTexte: [],
       dateAnalyse: new Date().toLocaleString("fr-BE") };
     const vus = {};
     for (const d of documents) { if (d.hash && vus[d.hash]) d.doublonDe = vus[d.hash]; else if (d.hash) vus[d.hash] = d.nom; }
@@ -302,7 +302,7 @@ class Analyseur {
     this.enTete(phrases); this.piecesGlobales(phrases); this.tableauxDocuments(documents); this.syntheseVisite(); this.inventaire(documents, phrases); this.fusionnerContacts(); this.dedoublonner(); this.contradictions();
     an.resultats = this.res;
     an.tableaux = this.tableauxChecklist().concat(this.tableaux);
-    an.synthese = this.construireSynthese(an); an.questions = this.construireQuestions(an); an.alertes = this.construireAlertes(an); an.resume = this.construireResume(an);
+    an.synthese = this.construireSynthese(an); an.questions = this.construireQuestions(an); an.alertes = this.construireAlertes(an); an.resume = this.construireResume(an); an.resumeTexte = this.construireTexte(an);
     const ordre = Object.fromEntries(CATEGORIES.map((c, i) => [c, i]));
     an.resultats.sort((a, b) => (ordre[a.categorie] ?? 99) - (ordre[b.categorie] ?? 99) || NIVEAUX.indexOf(a.niveau) - NIVEAUX.indexOf(b.niveau));
     return an;
@@ -1073,6 +1073,7 @@ class Analyseur {
       if (appareils.length) sourceParc = "fiches appareil du cahier des charges";
     }
     const n = appareils.length;
+    this.parcAppareils = appareils; this.parcSource = sourceParc;
     const cpt = new Map();
     const parCompte = mp => [...mp.entries()].sort((a, b) => b[1] - a[1]);
     if (n) {
@@ -1165,6 +1166,86 @@ class Analyseur {
     const rang = x => { const i = ordre.indexOf(x[0]); return i < 0 ? ordre.length : i; };
     L.sort((a, b) => rang(a) - rang(b));
     return L.slice(0, 20);
+  }
+
+  // résumé rédigé (paragraphes) — identique à construire_texte (moteur.py)
+  construireTexte(an) {
+    const syn = new Map(an.synthese.map(s => [s[0], s]));
+    const res = new Map(an.resume.map(x => [x[0], x[1]]));
+    const sv = rub => { const s = syn.get(rub); return s && s[2] !== NON_TROUVE && s[1] !== NON_PRECISE ? s[1] : ""; };
+    const phr = (...xs) => xs.filter(x => x).join(" ");
+    const P = [];
+    // --- le marché
+    const proc = sv("Procédure"), objet = sv("Objet du marché"), pa = sv("Pouvoir adjudicateur / maître d'ouvrage");
+    const genre = /raamovereenkomst|accord-cadre|accord cadre/.test(norm(proc + " " + objet)) ? "un accord-cadre" : "un marché";
+    const s1 = (pa || "Le pouvoir adjudicateur (non identifié)") + ` lance ${genre}` + (proc ? ` (${proc})` : "")
+      + (objet ? ` : « ${objet.replace(/[. ]+$/, "")} »` : "") + (sv("Référence") ? `, référence ${sv("Référence")}` : "") + ".";
+    const duree = sv("Durée du contrat / des prestations"), debut = sv("Début des prestations"), rec = sv("Reconduction / préavis");
+    const s2 = duree ? `Durée : ${duree}` + (debut ? `, à partir du ${debut}` : "") + (rec ? ` ; reconduction / préavis : ${rec}` : "") + "."
+      : (debut ? `Début des prestations : ${debut}.` : "");
+    const mx = sv("Montant maximal"), est = sv("Montant estimé / seuil"), prix = sv("Mode de fixation des prix"), att = sv("Critères d'attribution");
+    P.push(["Le marché", phr(s1, s2, mx ? `Montant maximal : ${mx}.` : "", est ? `Montant estimé : ${est}.` : "",
+      prix ? `Prix : ${prix}.` : "", att ? `Attribution : ${att}.` : "")]);
+    // --- les ascenseurs
+    const app = this.parcAppareils || [], src = this.parcSource || "", lots = res.get("Lots") || "";
+    const n = app.length;
+    if (n) {
+      const cpt = new Map();
+      for (const a of app) cpt.set(a[0], (cpt.get(a[0]) || 0) + 1);
+      const tri = [...cpt.entries()].sort((a, b) => b[1] - a[1]);
+      const lieu = sv("Lieu d'exécution");
+      const t1 = `Le marché porte sur ${n} appareil(s)` + (lieu ? ` (${lieu})` : "") + ", d'après " + (src.startsWith("inventaire") ? "l'" : "les ") + src + ".";
+      const t2 = "Marques : " + tri.map(([k, v]) => `${k === "?" ? "marque inconnue" : k} (${v})`).join(", ") + ".";
+      let o = 0; for (const [k, v] of cpt) if (k.startsWith("ORONA")) o += v;
+      const autres = tri.map(x => x[0]).filter(k => !k.startsWith("ORONA") && k !== "?").slice(0, 2);
+      const t3 = o ? `Orona est présent avec ${o} appareil(s), soit ${Math.floor(100 * o / n + 0.5)} % du parc.`
+        : "Aucun appareil Orona : tout le parc est d'autres marques" + (autres.length ? ` (surtout ${autres.join(" et ")})` : "") + ".";
+      const ans = app.map(a => a[1]).filter(x => x).sort((a, b) => a - b);
+      let t4;
+      if (ans.length) {
+        const ref = this.today.getFullYear(), vieux = ans.filter(x => ref - x > 25).length;
+        t4 = (ans[0] === ans[ans.length - 1] ? `Année de construction : ${ans[0]}` : `Construits entre ${ans[0]} et ${ans[ans.length - 1]} (médiane ${ans[Math.floor(ans.length / 2)]})`)
+          + (vieux ? `, dont ${vieux} de plus de 25 ans` : "") + (ans.length < n ? ` ; année inconnue pour ${n - ans.length}` : "") + ".";
+      } else t4 = "Les années de construction ne sont pas précisées.";
+      const nex = an.resultats.filter(r => r.cle === "appareil_exclu").length;
+      P.push(["Les ascenseurs", phr(t1, t2, t3, t4, res.get("Technique") ? `Technique : ${res.get("Technique")}.` : "",
+        lots ? `Répartition par lot : ${lots}.` : "", nex ? `${nex} appareil(s) cité(s) sont EXCLUS du marché.` : "")]);
+    } else {
+      P.push(["Les ascenseurs", phr(`Parc : ${res.get("Parc") || ""}.`, "Les années de construction ne sont pas précisées.",
+        lots ? `Répartition par lot : ${lots}.` : "")]);
+    }
+    // --- remettre offre
+    const rem = an.resultats.find(r => r.cle === "date_remise_offres" && r.statut === TROUVE);
+    const depot = sv("Mode de dépôt");
+    let r1;
+    if (rem) {
+      const [y, m, d] = rem.donnee.slice(0, 10).split("-").map(Number);
+      const t = new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate());
+      const jours = Math.round((new Date(y, m - 1, d) - t) / 86400000);
+      const quand = jours < 0 ? "date dépassée" : jours === 0 ? "aujourd'hui" : `dans ${jours} jour(s)`;
+      r1 = `Remise des offres au plus tard le ${rem.valeur} (${quand})` + (depot ? `, par : ${depot}` : "") + ".";
+    } else r1 = "La date limite de remise des offres n'a pas été trouvée : à demander.";
+    const vis = (syn.get("VISITE") || ["", NON_PRECISE])[1];
+    let r2;
+    if (vis.startsWith("OBLIGATOIRE")) {
+      const dv = sv("Date(s) de visite"), at = sv("Attestation de visite");
+      r2 = "Visite des lieux OBLIGATOIRE" + (dv ? ` (${dv})` : "") + (at ? `, attestation ${at.toLowerCase()}` : "") + ".";
+    } else if (vis.startsWith("CONTRADICTION")) r2 = "Visite des lieux : obligatoire ou facultative selon les documents, à clarifier.";
+    else if (vis && vis !== NON_PRECISE && !vis.startsWith("NON MENTION")) r2 = `Visite des lieux : ${vis.toLowerCase()}.`;
+    else r2 = "Aucune visite des lieux n'est mentionnée.";
+    const q = sv("Date limite des questions");
+    const pieces = an.resultats.filter(r => r.cle === "piece"), irr = pieces.filter(r => r.niveau === "CRITIQUE").length;
+    const sel = an.resultats.filter(r => r.cle === "selection").length, elim = an.resultats.filter(r => r.cle === "eliminatoire").length;
+    const r4 = pieces.length || sel || elim ? "Offre à constituer : " + [
+      pieces.length ? `${pieces.length} pièce(s) à joindre` + (irr ? `, dont ${irr} sous peine d'irrégularité` : "") : "",
+      sel ? `${sel} critère(s) de sélection à prouver` : "", elim ? `${elim} clause(s) éliminatoire(s) à respecter` : ""].filter(x => x).join(" ; ") + "." : "";
+    P.push(["Pour remettre offre", phr(r1, r2, q ? `Questions possibles jusqu'au ${q}.` : "", r4,
+      res.get("Garanties") ? `Garanties et paiement : ${res.get("Garanties")}.` : "")]);
+    // --- exécution
+    const ex = phr(res.get("Entretien") ? `Entretien : ${res.get("Entretien")}.` : "", res.get("Pénalités") ? `Pénalités : ${res.get("Pénalités")}.` : "");
+    if (ex) P.push(["Exécution", ex]);
+    if (res.get("À surveiller")) P.push(["À surveiller", res.get("À surveiller") + "."]);
+    return P;
   }
 
   construireQuestions(an) {

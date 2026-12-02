@@ -37,6 +37,7 @@ process.stdout.write(JSON.stringify({
   alertes: an.alertes,
   langue: an.langue,
   resume: (an.resume || []).map(x => [x[0], x[1], x[2]]),
+  resume_texte: (an.resumeTexte || []).map(x => [x[0], x[1]]),
   tableaux: (an.tableaux || []).map(t => [t.titre, t.type, t.colonnes, t.lignes]),
 }));
 """
@@ -61,6 +62,7 @@ def comparer(chemins: list[Path], aujourd_hui: dt.date = dt.date(2026, 1, 15), t
           "alertes": [list(a) for a in an.alertes],
           "langue": an.langue,
           "resume": [list(x) for x in an.resume],
+          "resume_texte": [list(x) for x in an.resume_texte],
           "tableaux": [[t["titre"], t["type"], t["colonnes"], t["lignes"]] for t in an.tableaux]}
     tmp = tmp or Path(__file__).resolve().parent / "_parite_tmp"
     tmp.mkdir(exist_ok=True)
@@ -81,6 +83,8 @@ def comparer(chemins: list[Path], aujourd_hui: dt.date = dt.date(2026, 1, 15), t
                      for a in js["alertes"]]
     js["resume"] = [[r[0], r[1].replace("(scans : OCR non disponible dans la version web)", "(scans sans OCR / erreurs)"), r[2]]
                     for r in js["resume"]]
+    js["resume_texte"] = [[r[0], r[1].replace("(scans : OCR non disponible dans la version web)", "(scans sans OCR / erreurs)")]
+                          for r in js["resume_texte"]]
     ecarts = []
     sp, sj = {tuple(x) for x in py["resultats"]}, {tuple(x) for x in js["resultats"]}
     ecarts += [f"Python seul : {x}" for x in sorted(sp - sj)]
@@ -97,6 +101,12 @@ def comparer(chemins: list[Path], aujourd_hui: dt.date = dt.date(2026, 1, 15), t
                 ecarts.append(f"Résumé ≠ : PY {a} | JS {b}")
         if len(py["resume"]) != len(js["resume"]):
             ecarts.append(f"Résumé : {len(py['resume'])} lignes (PY) ≠ {len(js['resume'])} (JS)")
+    if py["resume_texte"] != js["resume_texte"]:
+        for a, b in zip(py["resume_texte"], js["resume_texte"]):
+            if a != b:
+                ecarts.append(f"Texte ≠ :\n  PY {a}\n  JS {b}")
+        if len(py["resume_texte"]) != len(js["resume_texte"]):
+            ecarts.append("Texte : nombre de paragraphes différent")
     if py["langue"] != js["langue"]:
         ecarts.append(f"Langue ≠ : PY {py['langue']} | JS {js['langue']}")
     if py["tableaux"] != js["tableaux"]:

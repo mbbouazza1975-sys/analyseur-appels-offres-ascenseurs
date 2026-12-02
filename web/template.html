@@ -105,6 +105,7 @@ textarea{width:100%;min-height:220px;font:12.5px/1.5 ui-monospace,Consolas,monos
 #resume{border:2px solid var(--ink,#1f2326);border-radius:var(--rad);background:var(--card);box-shadow:var(--sh);margin:0 0 14px;overflow:hidden}
 #resume h2{margin:0;padding:10px 14px;font-size:16px;border-bottom:1px solid var(--line)}
 #resume h2 small{font-weight:400;color:var(--mute);font-size:12px;margin-left:6px}
+#resume .txt{padding:10px 14px 4px;font-size:15px;line-height:1.6}#resume .txt p{margin:0 0 9px}#resume .txt b{color:var(--acc,#990f3d)}
 #resume table{width:100%;border-collapse:collapse;font-size:14px}
 #resume td{padding:6px 12px;border-top:1px solid var(--line2);vertical-align:top}
 #resume td.rub{width:190px;font-weight:600;border-left:5px solid transparent;white-space:nowrap}
@@ -377,7 +378,8 @@ window.__analyserUrls = async urls => { const fs = []; for (const u of urls) { c
 /* ---------- rendu ---------- */
 function rendreResume() {
   const R = analyse.resume || [];
-  $("#resume").innerHTML = `<h2>Résumé décisionnel<small>faut-il répondre ? — calculé par règles, à vérifier dans les onglets</small></h2><table>` +
+  $("#resume").innerHTML = `<h2>Résumé décisionnel<small>faut-il répondre ? — calculé par règles, à vérifier dans les onglets</small></h2>` +
+    `<div class="txt">${(analyse.resumeTexte || []).map(([t, p]) => `<p><b>${H(t)}.</b> ${H(p)}</p>`).join("")}</div><table>` +
     R.map(([r, t, s]) => `<tr class="${H(s)}"><td class="rub">${H(r)}</td><td>${H(t)}</td></tr>`).join("") + "</table>";
   $("#resume").hidden = !R.length;
 }
@@ -577,7 +579,7 @@ function excel() {
   if (!window.XLSX) { toast("Bibliothèque Excel non chargée."); return; }
   const wb = XLSX.utils.book_new();
   const add = (nom, rows, cols) => { const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = cols.map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, nom.slice(0, 31)); };
-  if ((analyse.resume || []).length) add("Résumé", [["Résumé décisionnel — faut-il répondre ?"], [], ...analyse.resume.map(x => [x[0], x[1], x[2]])], [26, 120, 12]);
+  if ((analyse.resume || []).length) add("Résumé", [["Résumé décisionnel — faut-il répondre ?"], [], ...(analyse.resumeTexte || []).map(x => [x[0], x[1]]), [], ...analyse.resume.map(x => [x[0], x[1], x[2]])], [26, 120, 12]);
   add("Synthèse", [["Analyseur d'appels d'offres ascenseurs — synthèse"], [`Analyse du ${analyse.dateAnalyse} — ${analyse.documents.length} document(s). Analyse par règles : à valider en lisant les extraits.`], [],
     ["ALERTES"], ...analyse.alertes.map(a => [a[0], a[1]]), [], ["Rubrique", "Valeur", "Statut", "Source"], ...analyse.synthese], [34, 80, 16, 40]);
   for (const c of CATEGORIES) add(c.replace("&", "et").replace("/", "-"), [["Élément", "Valeur", "Statut", "Niveau", "Fichier", "Page / bloc", "Extrait original", "Remarque", "Ma note"],

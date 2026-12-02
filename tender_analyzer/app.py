@@ -536,8 +536,11 @@ class Fenetre(QMainWindow):
                                    "padding:8px;background:#F2F2F2;border-radius:6px;")
         # résumé décisionnel
         fonds = {"ALERTE": ("#FBE5E5", "#990F3D"), "ATTENTION": ("#FDF0E3", "#8A3D0A"), "OK": ("#E3F2E6", "#1E6B34")}
-        lr = ["<h3 style='margin:4px 0 8px'>Résumé décisionnel — faut-il répondre ?</h3>"
-              "<table cellspacing='0' cellpadding='6' width='100%' style='font-size:10.5pt'>"]
+        lr = ["<h3 style='margin:4px 0 8px'>Résumé décisionnel — faut-il répondre ?</h3>"]
+        for titre, par in an.resume_texte:  # le texte rédigé d'abord
+            lr.append(f"<p style='font-size:11pt;margin:0 0 8px'><b style='color:#990F3D'>{html.escape(titre)}.</b> "
+                      f"{html.escape(par)}</p>")
+        lr.append("<table cellspacing='0' cellpadding='6' width='100%' style='font-size:10.5pt'>")
         for rub, txt, sig in an.resume:
             fond, coul = fonds.get(sig, ("#FFFFFF", "#1F2326"))
             lr.append(f"<tr><td width='190' style='background:{fond};color:{coul};font-weight:bold;"
