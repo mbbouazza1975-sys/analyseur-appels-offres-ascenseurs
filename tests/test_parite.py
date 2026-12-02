@@ -12,7 +12,12 @@ CAS = [[p] for p in sorted((ICI / "corpus").glob("*.txt"))]
 DEMO = sorted((RACINE / "demo (fictif)").glob("*.*"))
 if DEMO:
     CAS.append(DEMO)
-CAS += [[p] for p in sorted((RACINE / "exemples").rglob("*.*")) if p.suffix.lower() in (".pdf", ".doc", ".docx")]
+CAS += [[p] for p in sorted((RACINE / "exemples").rglob("*.*"))
+        if p.suffix.lower() in (".pdf", ".doc", ".docx", ".xlsx") and "_corriges" not in p.parts]
+# dossier complet (plusieurs fichiers ensemble : contradictions, checklist, synthèse)
+CAS += [sorted(f for f in d.iterdir() if f.suffix.lower() in (".pdf", ".doc", ".docx", ".xlsx"))
+        for d in sorted((RACINE / "exemples").iterdir()) if d.is_dir() and not d.name.startswith("_")
+        and sum(1 for f in d.iterdir() if f.suffix.lower() in (".pdf", ".doc", ".docx", ".xlsx")) > 1]
 
 
 @pytest.mark.skipif(not node_disponible(), reason="Node.js absent")

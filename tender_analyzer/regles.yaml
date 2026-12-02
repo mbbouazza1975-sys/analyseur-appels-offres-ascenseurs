@@ -150,7 +150,9 @@ visite:
   exclure: [visite d'entretien, visites d'entretien, visite de maintenance, visites de maintenance,
             visite préventive, visites préventives, onderhoudsbezoek]
   facultative: [n'est pas obligatoire, ne sont pas obligatoires, pas obligatoire, non obligatoire,
-                facultative, facultatif, n'est pas requise, niet verplicht, vrijblijvend, optioneel]
+                facultative, facultatif, n'est pas requise, niet verplicht, vrijblijvend, optioneel,
+                geen verplichte, geen verplicht, niet-verplichte, facultatief, facultatieve, pas de visite obligatoire,
+                aucune visite obligatoire, pas obligatoire]
   obligatoire: [obligatoire, obligatoirement, impérative, impérativement, est exigée, est requise,
                 sous peine, verplicht, verplichte]
   recommandee: [recommandée, recommandé, conseillée, conseillé, vivement, aanbevolen, aangeraden]
@@ -210,6 +212,9 @@ penalites:
                           appliquer, appliquera, encourt, encourir, sont dues, est due, en cas de non-respect,
                           en cas de manquement, toegepast, kan toepassen]
   negation: [aucune pénalité, pas de pénalité, sans pénalité, aucune amende, geen boete, geen straf]
+  # sanction pénale / droit de la concurrence : pas une pénalité du contrat
+  exclure: [strafwetboek, code pénal, mededinging, concurrence, bid rigging, vrijheidsstraf, emprisonnement,
+            gevangenisstraf, strafrechtelijk, pénalement]
   plafond: [plafonné, plafonnées, plafonnés, plafond, maximum, ne peut excéder, ne peuvent excéder,
             ne peut dépasser, ne peuvent dépasser, limité à, limitées à, max., met een maximum,
             beperkt tot, maximaal, mag niet hoger]
@@ -248,7 +253,9 @@ maintenance:
            à charge de l'adjudicataire, à charge du soumissionnaire, sans supplément, inbegrepen, ten laste van de opdrachtnemer]
   exclus: [exclu, exclus, exclue, exclusion, non compris, non comprise, non inclus, en supplément,
            hors contrat, hors forfait, facturé séparément, à charge du propriétaire, à charge du maître,
-           à charge du pouvoir adjudicateur, uitgesloten, niet inbegrepen, ten laste van de eigenaar]
+           à charge du pouvoir adjudicateur, uitgesloten, niet inbegrepen, ten laste van de eigenaar,
+           buiten het onderhoudscontract, buiten het contract, niet standaard inbegrepen, hors contrat d'entretien,
+           non compris dans le forfait, op basis van een offerte, sur devis]
   reprise: [dans l'état, en l'état, dans son état actuel, état actuel, sans réserve, sans aucune réserve,
             défauts existants, mise en conformité, reprise de l'installation, reprise des installations,
             in de huidige staat, zonder voorbehoud, in staat waarin]
@@ -355,3 +362,31 @@ equivalent: [ou équivalent, ou équivalente, ou similaire, of gelijkwaardig]
 marques: [Orona, Otis, Schindler, Kone, ThyssenKrupp, TK Elevator, TKE, Mitsubishi, Fujitec, Hitachi,
           Sodimas, Wittur, Fermator, Selcom, Ziehl-Abegg, Montanari, Sassi, GMV, Bucher, Blain, Leistritz,
           Kollmorgen, Dynatech, Coire, Liftinstituut, Vinçotte, AIB-Vinçotte, BTV, Socotec, OCB, SGS, Apragaz]
+
+# ---------- SECTIONS DU CAHIER DES CHARGES (titres numérotés) ----------
+sections:
+  pieces: [inhoud van de offerte, samenstelling van de offerte, documenten bij de offerte, bij de offerte te voegen,
+           bij de offerte gevoegd, verplichte bijlagen, vorm en inhoud van de offerte, contenu de l'offre,
+           composition de l'offre, documents à joindre, pièces à joindre, documents à remettre, documents à fournir,
+           forme et contenu des offres, contenu des offres, offre comprend]
+  selection: [selectiecriteria, kwalitatieve selectie, selectie, critères de sélection, critère de sélection,
+              sélection qualitative, sélection, capacité technique, capacité économique, draagkracht,
+              beroepsbekwaamheid, droit d'accès]
+  exclusion: [uitsluitingsgronden, uitsluitingsgrond, motifs d'exclusion, causes d'exclusion, exclusion]
+# exigence forte attachée à une pièce de l'offre
+pieces_exigence: [onregelmatigheid, substantiële onregelmatigheid, irrégularité, irrégularité substantielle, sous peine,
+                  op straffe, nietigheid, nullité, écartée, geweerd, uitgesloten, exclue]
+# une phrase de la section « sélection » est une exigence à prouver si elle contient :
+selection_exigence: [minimaal, minimum, minimale, minstens, ten minste, au moins, referentie, referenties, référence,
+                     références, certificaat, certificat, attest, attestation, omzet, chiffre d'affaires, vca, iso,
+                     erkenning, erkend, agréation, agréé, agrément, verzekering, assurance, organogram, personeel,
+                     personnel, verklaring op eer, déclaration sur l'honneur, rsz, onss, strafregister,
+                     casier judiciaire, faillissement, faillite, fiscale schulden, dettes fiscales]
+
+# ---------- TABLEAUX (Excel) : reconnaissance des en-têtes ----------
+tableaux:
+  prix: [eenheidsprijs, eenheidsprijzen, prix unitaire, prix unitaires, totaalprijs, prix total, bedrag, montant,
+         prijs, prix, forfait]
+  inventaire: [merk, marque, fabrikant, fabricant, type, bouwjaar, année, jaar, liftnummer, numéro, stopplaatsen,
+               arrêts, niveaux, snelheid, vitesse, last, charge, kg, techniek, technique, adres, adresse, gemeente,
+               commune, instelling, site, gebouw, bâtiment, personen, personnes]

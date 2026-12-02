@@ -7,7 +7,16 @@ LANCER
   Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires > Exécuter quand même.
   Pour un raccourci : clic droit sur AnalyseurAO.exe > Envoyer vers > Bureau.
 
-UTILISER
+UTILISER — LE PLUS SIMPLE : « Analyser un dossier… »
+  Cliquer sur le bouton bordeaux « Analyser un dossier… » et choisir le dossier de l'appel d'offres.
+  Tous les documents du dossier (sous-dossiers compris) sont lus ; à la fin, deux rapports sont
+  enregistrés AUTOMATIQUEMENT dans ce dossier :
+     Rapport analyse - <nom du dossier> - AAAA-MM-JJ.xlsx   (Excel)
+     Rapport analyse - <nom du dossier> - AAAA-MM-JJ.html   (page à ouvrir dans le navigateur, imprimable)
+  Une notification Windows s'affiche : cliquer dessus ouvre le rapport (ou bouton « Ouvrir le dernier rapport »).
+  Les fichiers dont le nom commence par « Rapport analyse » ne sont jamais réanalysés.
+
+UTILISER — DOCUMENTS UN PAR UN
   1. Glisser-déposer les documents (ou un dossier complet) dans le cadre de gauche.
      Formats : PDF (y compris scannés, grâce à l'OCR), Word (.doc et .docx), Excel (.xlsx), texte, images.
   2. Cliquer sur « ANALYSER L'APPEL D'OFFRES ».
@@ -15,7 +24,7 @@ UTILISER
      contradictions, pages non lues…), puis les onglets.
   4. Double-clic sur une ligne = ouvre la page du document avec le passage surligné.
   5. « Ma note » (dernière colonne) : vos remarques, reprises dans l'export.
-  6. « Exporter le rapport Excel » et « Copier l'e-mail des questions » (à coller dans Outlook).
+  6. « Exporter le rapport Excel », « Exporter le rapport HTML » et « Copier l'e-mail des questions » (à coller dans Outlook).
 
 STATUTS
   TROUVÉ        = formulation explicite dans le document (toujours vérifier l'extrait).

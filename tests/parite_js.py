@@ -35,6 +35,8 @@ process.stdout.write(JSON.stringify({
   resultats: an.resultats.map(r => [r.cle, r.valeur, r.statut]),
   synthese: an.synthese.map(s => [s[0], s[1], s[2]]),
   alertes: an.alertes,
+  langue: an.langue,
+  tableaux: (an.tableaux || []).map(t => [t.titre, t.type, t.colonnes, t.lignes]),
 }));
 """
 
@@ -46,7 +48,7 @@ def node_disponible() -> bool:
 def _docs_json(docs) -> list[dict]:
     return [{"nom": d.nom, "type": d.type, "statut": d.statut, "erreur": d.erreur, "hash": d.sha256, "doublonDe": "",
              "pages": [{"fichier": p.fichier, "numero": p.numero, "label": p.label, "texte": p.texte, "statut": p.statut,
-                        "estPdf": p.est_pdf} for p in d.pages]} for d in docs]
+                        "estPdf": p.est_pdf, "tableau": p.tableau} for p in d.pages]} for d in docs]
 
 
 def comparer(chemins: list[Path], aujourd_hui: dt.date = dt.date(2026, 1, 15), tmp: Path | None = None) -> list[str]:
@@ -55,7 +57,9 @@ def comparer(chemins: list[Path], aujourd_hui: dt.date = dt.date(2026, 1, 15), t
     an = Analyseur(Regles(), aujourd_hui).analyser(docs)
     py = {"resultats": sorted([r.cle, r.valeur, r.statut] for r in an.resultats),
           "synthese": [[s[0], s[1], s[2]] for s in an.synthese],
-          "alertes": [list(a) for a in an.alertes]}
+          "alertes": [list(a) for a in an.alertes],
+          "langue": an.langue,
+          "tableaux": [[t["titre"], t["type"], t["colonnes"], t["lignes"]] for t in an.tableaux]}
     tmp = tmp or Path(__file__).resolve().parent / "_parite_tmp"
     tmp.mkdir(exist_ok=True)
     entree, runner = tmp / "entree.json", tmp / "runner.js"
@@ -83,6 +87,14 @@ def comparer(chemins: list[Path], aujourd_hui: dt.date = dt.date(2026, 1, 15), t
                 ecarts.append(f"Synthèse ≠ : PY {a} | JS {b}")
         if len(py["synthese"]) != len(js["synthese"]):
             ecarts.append(f"Synthèse : {len(py['synthese'])} lignes (PY) ≠ {len(js['synthese'])} (JS)")
+    if py["langue"] != js["langue"]:
+        ecarts.append(f"Langue ≠ : PY {py['langue']} | JS {js['langue']}")
+    if py["tableaux"] != js["tableaux"]:
+        for a, b in zip(py["tableaux"], js["tableaux"]):
+            if a != b:
+                ecarts.append(f"Tableau ≠ : PY {str(a)[:300]} | JS {str(b)[:300]}")
+        if len(py["tableaux"]) != len(js["tableaux"]):
+            ecarts.append(f"Tableaux : {len(py['tableaux'])} (PY) ≠ {len(js['tableaux'])} (JS)")
     if py["alertes"] != js["alertes"]:
         ecarts.append(f"Alertes ≠ :\n  PY {py['alertes']}\n  JS {js['alertes']}")
     return ecarts

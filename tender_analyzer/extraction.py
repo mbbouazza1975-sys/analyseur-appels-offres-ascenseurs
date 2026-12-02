@@ -40,6 +40,7 @@ class Page:
     texte: str
     statut: str
     est_pdf: bool = False
+    tableau: list | None = None  # lignes d'un tableur : [(n° de ligne, [cellules, "" si vide])]
 
     @property
     def analysee(self) -> bool:
@@ -283,6 +284,18 @@ def _extraire_doc(doc: DocumentExtrait) -> None:
                               STATUT_OK if t.strip() else STATUT_VIDE))
 
 
+def _cellule(v) -> str:
+    """Valeur de cellule en texte, comme l'affiche le tableur (entiers sans « .0 », dates JJ/MM/AAAA)."""
+    import datetime as _dt
+    if v is None:
+        return ""
+    if isinstance(v, _dt.datetime):
+        return v.strftime("%d/%m/%Y")
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v).strip()
+
+
 def _extraire_xlsx(doc: DocumentExtrait) -> None:
     import openpyxl
 
@@ -290,18 +303,24 @@ def _extraire_xlsx(doc: DocumentExtrait) -> None:
     n = 0
     try:
         for ws in wb.worksheets:
-            lignes = []
+            lignes, cellules = [], []
             for r, row in enumerate(ws.iter_rows(values_only=True), start=1):
-                vals = [str(v).strip() for v in row if v is not None and str(v).strip()]
+                cel = [_cellule(v) for v in row]
+                while cel and not cel[-1]:
+                    cel.pop()
+                vals = [v for v in cel if v]
                 if vals:
                     lignes.append((r, f"L{r} : " + " | ".join(vals) + "."))
+                    cellules.append((r, cel))
             for debut in range(0, max(len(lignes), 1), 200):
                 n += 1
                 bloc = lignes[debut:debut + 200]
                 texte = "\n\n".join(t for _, t in bloc)
                 plage = f" L{bloc[0][0]}-{bloc[-1][0]}" if bloc else ""
                 statut = STATUT_OK if texte.strip() else STATUT_VIDE
-                doc.pages.append(Page(doc.nom, doc.chemin, n, f"feuille « {ws.title} »{plage}", texte, statut))
+                page = Page(doc.nom, doc.chemin, n, f"feuille « {ws.title} »{plage}", texte, statut)
+                page.tableau = [c for c in cellules if bloc and bloc[0][0] <= c[0] <= bloc[-1][0]] or None
+                doc.pages.append(page)
     finally:
         wb.close()
 

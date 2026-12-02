@@ -6,6 +6,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from .export_html import tableaux
 from .moteur import CATEGORIES, Analyse, email_questions
 
 COULEURS_NIVEAU = {"CRITIQUE": "F8CBAD", "ÉLEVÉ": "FCE4D6", "MOYEN": "FFF2CC", "FAIBLE": "E2EFDA", "INFO": "FFFFFF"}
@@ -14,8 +15,24 @@ ENTETE = PatternFill("solid", fgColor="1F3864")
 WRAP = Alignment(wrap_text=True, vertical="top")
 
 
+INTERDITS = "[]:*?/\\"
+
+
+def nom_feuille(wb, titre: str) -> str:
+    """Nom de feuille valide (<= 31 caractères, sans caractères interdits) et unique dans le classeur."""
+    base = "".join("-" if c in INTERDITS else c for c in str(titre).replace("&", "et")).strip("' ") or "Feuille"
+    base = base[:31]
+    nom, i = base, 2
+    existants = {n.lower() for n in wb.sheetnames}
+    while nom.lower() in existants:
+        suffixe = f" ({i})"
+        nom = base[:31 - len(suffixe)] + suffixe
+        i += 1
+    return nom
+
+
 def _feuille(wb, titre, entetes, lignes, largeurs, col_niveau=None, col_statut=None):
-    ws = wb.create_sheet(titre[:31])
+    ws = wb.create_sheet(nom_feuille(wb, titre))
     ws.append(entetes)
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
@@ -40,6 +57,13 @@ def _feuille(wb, titre, entetes, lignes, largeurs, col_niveau=None, col_statut=N
     if lignes:
         ws.auto_filter.ref = ws.dimensions
     return ws
+
+
+def _cellule(v):
+    if v is None or isinstance(v, (int, float, bool)):
+        return v
+    s = str(v)
+    return " " + s if s.startswith("=") else s  # jamais interprété comme formule
 
 
 def exporter_excel(an: Analyse, chemin: str) -> None:
@@ -75,11 +99,19 @@ def exporter_excel(an: Analyse, chemin: str) -> None:
 
     entetes = ["Élément", "Valeur", "Statut", "Niveau", "Fichier", "Page / bloc", "Extrait original", "Remarque", "Ma note"]
     larg = [32, 45, 14, 11, 28, 14, 90, 40, 30]
-    for cat in CATEGORIES:
+    presentes = list(dict.fromkeys(x.categorie for x in an.resultats))
+    for cat in [c for c in CATEGORIES] + [c for c in presentes if c not in CATEGORIES]:
         rs = an.par_categorie(cat)
         lignes = [(x.element, x.valeur, x.statut, x.niveau, x.fichier, x.localisation, x.extrait, x.remarque, x.note)
                   for x in rs]
-        _feuille(wb, cat.replace("&", "et").replace("/", "-"), entetes, lignes, larg, col_niveau=3, col_statut=2)
+        _feuille(wb, cat, entetes, lignes, larg, col_niveau=3, col_statut=2)
+
+    # tableaux supplémentaires du moteur (inventaire, bordereau de prix, checklist…)
+    for t in tableaux(an):
+        nb = max([len(t["colonnes"])] + [len(l) for l in t["lignes"]])
+        entetes_t = list(t["colonnes"]) + [""] * (nb - len(t["colonnes"]))
+        lignes_t = [[_cellule(v) for v in l] for l in t["lignes"]]
+        _feuille(wb, t["titre"], entetes_t, lignes_t, [30] * nb)
 
     _feuille(wb, "Questions au client", ["Priorité", "Question proposée", "Raison", "Source", "Risque sans réponse"],
              [(q.priorite, q.question, q.raison, q.source, q.risque) for q in an.questions], [11, 80, 40, 35, 40],

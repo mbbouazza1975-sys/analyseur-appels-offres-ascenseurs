@@ -13,6 +13,10 @@ Déposez les documents de l'appel d'offres (PDF, Word `.doc`/`.docx`, Excel…).
 - la **technique** : fiches des appareils, travaux demandés, normes citées, appareils exclus ;
 - les **questions à poser** au client, avec un e-mail prêt à copier ; un **rapport Excel**.
 
+Programme Windows : bouton **« Analyser un dossier… »** → tous les documents du dossier (sous-dossiers compris) sont
+analysés et les rapports `Rapport analyse - <dossier> - AAAA-MM-JJ.xlsx` et `.html` (page autonome, imprimable) sont
+enregistrés automatiquement dans ce dossier, avec une notification Windows à la fin.
+
 Chaque résultat indique **l'extrait original, le fichier et la page**, et un statut : TROUVÉ / À CONFIRMER / NON TROUVÉ.
 
 > **100 % hors ligne, sans IA.** L'analyse se fait par règles (mots-clés FR/NL, motifs de dates, montants, délais…).

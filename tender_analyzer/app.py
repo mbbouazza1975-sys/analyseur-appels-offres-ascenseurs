@@ -9,16 +9,18 @@ import traceback
 from pathlib import Path
 
 import pymupdf
-from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPixmap
+from PySide6.QtCore import Qt, QThread, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QFileDialog, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox, QProgressBar, QPushButton,
-                               QScrollArea, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTextEdit,
-                               QVBoxLayout, QWidget, QCheckBox)
+                               QScrollArea, QSplitter, QStyle, QSystemTrayIcon, QTableWidget, QTableWidgetItem,
+                               QTabWidget, QTextEdit, QVBoxLayout, QWidget, QCheckBox)
 
 from . import __version__
+from .dossier import analyser_dossier, date_limite, fichiers_a_analyser
 from .export_excel import exporter_excel
-from .extraction import EXT_ACCEPTEES, dossier_application, extraire, lister_fichiers, trouver_tessdata
+from .export_html import exporter_html
+from .extraction import dossier_application, extraire, trouver_tessdata
 from .moteur import CATEGORIES, NIVEAUX, Analyse, Resultat, analyser_documents, decouper_phrases, email_questions, norm
 
 TITRE = "ANALYSEUR D'APPELS D'OFFRES ASCENSEURS"
@@ -33,6 +35,8 @@ QPushButton:hover {{ background: #2E5597; }}
 QPushButton:disabled {{ background: #9AA5B8; }}
 QPushButton#analyser {{ background: #C00000; font-size: 12pt; font-weight: bold; padding: 10px; }}
 QPushButton#analyser:hover {{ background: #E00000; }}
+QPushButton#dossier {{ background: #990F3D; font-size: 12pt; font-weight: bold; padding: 12px; }}
+QPushButton#dossier:hover {{ background: #B5194F; }}
 QPushButton#secondaire {{ background: #E7ECF5; color: {BLEU}; }}
 QTabBar::tab {{ padding: 7px 12px; }}
 QTabBar::tab:selected {{ background: {BLEU}; color: white; }}
@@ -63,6 +67,28 @@ class Travailleur(QThread):
             self.erreur.emit(traceback.format_exc())
 
 
+class TravailleurDossier(QThread):
+    """Analyse d'un dossier complet + enregistrement automatique des rapports Excel et HTML dans ce dossier."""
+    progression = Signal(int, int, str)
+    termine = Signal(object)   # (Analyse, chemin_xlsx, chemin_html)
+    erreur = Signal(str)
+
+    def __init__(self, dossier: Path, fichiers: list[Path], tessdata: str | None):
+        super().__init__()
+        self.dossier, self.fichiers, self.tessdata = dossier, fichiers, tessdata
+
+    def run(self):
+        try:
+            res = analyser_dossier(self.dossier, tessdata=self.tessdata, fichiers=self.fichiers,
+                                   progression=lambda i, n, t: self.progression.emit(i, n, t))
+            self.termine.emit(res)
+        except PermissionError as e:
+            self.erreur.emit("Impossible d'enregistrer le rapport dans le dossier (fichier ouvert dans Excel "
+                             f"ou dossier en lecture seule) :\n{e}")
+        except Exception:  # noqa: BLE001
+            self.erreur.emit(traceback.format_exc())
+
+
 # ============================================================ liste de fichiers (glisser-déposer)
 class ListeFichiers(QListWidget):
     def __init__(self):
@@ -72,9 +98,7 @@ class ListeFichiers(QListWidget):
         self.chemins: list[Path] = []
 
     def ajouter(self, chemins: list[str]):
-        for f in lister_fichiers(chemins):
-            if f.suffix.lower() not in EXT_ACCEPTEES | {".doc", ".xls"}:
-                continue
+        for f in fichiers_a_analyser(chemins):   # formats pris en charge, sous-dossiers, rapports exclus
             if f not in self.chemins:
                 self.chemins.append(f)
                 self.addItem(f"{f.name}    —    {f.parent}")
@@ -238,7 +262,17 @@ class Fenetre(QMainWindow):
         # ---- colonne gauche : documents
         gauche = QWidget()
         lg = QVBoxLayout(gauche)
-        lg.addWidget(QLabel("<b>1. Documents de l'appel d'offres</b>"))
+        self.b_dossier = QPushButton("Analyser un dossier…")
+        self.b_dossier.setObjectName("dossier")
+        self.b_dossier.setToolTip("Choisir le dossier de l'appel d'offres : tous les documents (sous-dossiers compris) "
+                                  "sont analysés et les rapports Excel + HTML sont enregistrés dans ce dossier.")
+        self.b_dossier.clicked.connect(self.analyser_un_dossier)
+        lg.addWidget(self.b_dossier)
+        lr = QLabel("<small style='color:#7F7F7F'>Rapports « Rapport analyse - … » enregistrés automatiquement "
+                    "dans le dossier choisi.</small>")
+        lr.setWordWrap(True)
+        lg.addWidget(lr)
+        lg.addWidget(QLabel("<b>Ou : documents un par un (glisser-déposer)</b>"))
         self.liste = ListeFichiers()
         lg.addWidget(self.liste, 1)
         bl = QHBoxLayout()
@@ -262,12 +296,21 @@ class Fenetre(QMainWindow):
         self.barre = QProgressBar()
         self.barre.hide()
         lg.addWidget(self.barre)
+        self.lbl_prog = QLabel()
+        self.lbl_prog.setWordWrap(True)
+        self.lbl_prog.hide()
+        lg.addWidget(self.lbl_prog)
         lg.addWidget(QLabel("<b>3. Exporter</b>"))
         self.b_excel = QPushButton("Exporter le rapport Excel")
         self.b_excel.clicked.connect(self.exporter)
+        self.b_html = QPushButton("Exporter le rapport HTML")
+        self.b_html.clicked.connect(self.exporter_page)
         self.b_mail = QPushButton("Copier l'e-mail des questions")
         self.b_mail.clicked.connect(self.copier_email)
-        for b in (self.b_excel, self.b_mail):
+        self.b_rapport = QPushButton("Ouvrir le dernier rapport")
+        self.b_rapport.setObjectName("secondaire")
+        self.b_rapport.clicked.connect(self.ouvrir_rapport)
+        for b in (self.b_excel, self.b_html, self.b_mail, self.b_rapport):
             b.setEnabled(False)
             lg.addWidget(b)
         ocr = ("OCR : disponible (PDF scannés lus)" if self.tessdata else
@@ -305,11 +348,7 @@ class Fenetre(QMainWindow):
         self.t_synthese = self._table(["Rubrique", "Valeur", "Statut", "Source"])
         self.onglets.addTab(self.t_synthese, "Synthèse")
         for cat in CATEGORIES:
-            t = self._table(COLONNES)
-            t.cellDoubleClicked.connect(lambda row, col, t=t: self.ouvrir(t, row))
-            t.itemChanged.connect(self.note_modifiee)
-            self.tables[cat] = t
-            self.onglets.addTab(t, cat)
+            self._onglet_categorie(cat)
         self.t_questions = self._table(["Priorité", "Question proposée", "Raison", "Source", "Risque sans réponse"])
         self.onglets.addTab(self.t_questions, "Questions au client")
         rech = QWidget()
@@ -323,6 +362,25 @@ class Fenetre(QMainWindow):
         lr.addWidget(self.t_rech, 1)
         self.onglets.addTab(rech, "Recherche")
         self.statusBar().showMessage("Prêt — aucune donnée ne quitte cet ordinateur.")
+        self.dernier_html: Path | None = None
+        self.travail = None
+        self.tray = None
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = QSystemTrayIcon(self.style().standardIcon(QStyle.SP_FileDialogDetailedView), self)
+            self.tray.setToolTip(TITRE)
+            self.tray.messageClicked.connect(self.ouvrir_rapport)
+            self.tray.show()
+
+    def _onglet_categorie(self, cat: str, position: int | None = None) -> QTableWidget:
+        t = self._table(COLONNES)
+        t.cellDoubleClicked.connect(lambda row, col, t=t: self.ouvrir(t, row))
+        t.itemChanged.connect(self.note_modifiee)
+        self.tables[cat] = t
+        if position is None:
+            self.onglets.addTab(t, cat)
+        else:
+            self.onglets.insertTab(position, t, cat)
+        return t
 
     # ------------------------------------------------------------ helpers tables
     def _table(self, colonnes):
@@ -363,35 +421,107 @@ class Fenetre(QMainWindow):
             self.liste.ajouter([d])
 
     # ------------------------------------------------------------ analyse
+    def _occupe(self, oui: bool):
+        for b in (self.b_analyser, self.b_dossier):
+            b.setEnabled(not oui)
+        self.barre.setVisible(oui)
+        self.lbl_prog.setVisible(oui)
+        if oui:
+            self.barre.setValue(0)
+            self.lbl_prog.setText("Préparation…")
+
     def lancer(self):
+        if self.travail is not None and self.travail.isRunning():
+            return
         if not self.liste.chemins:
             QMessageBox.information(self, TITRE, "Ajoutez d'abord les documents de l'appel d'offres.")
             return
-        self.b_analyser.setEnabled(False)
-        self.barre.show()
+        self._occupe(True)
         self.travail = Travailleur(list(self.liste.chemins), self.tessdata)
         self.travail.progression.connect(self.progres)
-        self.travail.termine.connect(self.afficher)
+        self.travail.termine.connect(self.fin_analyse)
+        self.travail.erreur.connect(self.echec)
+        self.travail.start()
+
+    def analyser_un_dossier(self, dossier: str | None = None):
+        if self.travail is not None and self.travail.isRunning():
+            return
+        if not dossier:
+            dossier = QFileDialog.getExistingDirectory(self, "Choisir le dossier de l'appel d'offres",
+                                                       str(Path.home() / "Documents"))
+        if not dossier:
+            return
+        d = Path(dossier)
+        fichiers = fichiers_a_analyser([d])
+        if not fichiers:
+            QMessageBox.information(self, TITRE, f"Aucun document pris en charge dans ce dossier :\n{d}\n\n"
+                                                 "Formats : PDF, Word, Excel, texte, images.")
+            return
+        self.liste.vider()
+        self.liste.ajouter([str(f) for f in fichiers])
+        self._occupe(True)
+        self.travail = TravailleurDossier(d, fichiers, self.tessdata)
+        self.travail.progression.connect(self.progres)
+        self.travail.termine.connect(self.fin_dossier)
         self.travail.erreur.connect(self.echec)
         self.travail.start()
 
     def progres(self, i, n, txt):
         self.barre.setMaximum(n)
         self.barre.setValue(i)
+        self.lbl_prog.setText(txt)
         self.statusBar().showMessage(txt)
 
     def echec(self, tb):
-        self.b_analyser.setEnabled(True)
-        self.barre.hide()
+        self._occupe(False)
         journaliser(tb)
         QMessageBox.critical(self, TITRE, "Erreur pendant l'analyse :\n\n" + tb[-1500:])
 
+    def fin_analyse(self, an: Analyse):
+        self._occupe(False)
+        self.afficher(an)
+
+    def fin_dossier(self, res):
+        an, xlsx, page = res
+        self._occupe(False)
+        self.afficher(an)
+        self.dernier_html = Path(page)
+        self.b_rapport.setEnabled(True)
+        dl = date_limite(an)
+        msg = (f"Analyse terminée : {len(an.resultats)} résultats, date limite {dl or 'non trouvée'}.\n"
+               f"Rapport enregistré dans {Path(page).parent}")
+        self.statusBar().showMessage(msg.replace("\n", " — "))
+        self.notifier(msg, Path(page), Path(xlsx))
+
+    def notifier(self, msg: str, page: Path, xlsx: Path):
+        if self.tray is not None and self.tray.supportsMessages():
+            self.tray.showMessage(TITRE, msg + "\n(cliquez ici pour ouvrir le rapport)",
+                                  QSystemTrayIcon.Information, 15000)
+            QApplication.alert(self)
+            return
+        boite = QMessageBox(QMessageBox.Information, TITRE, msg, parent=self)
+        b_page = boite.addButton("Ouvrir le rapport", QMessageBox.AcceptRole)
+        b_dos = boite.addButton("Ouvrir le dossier", QMessageBox.ActionRole)
+        boite.addButton("Fermer", QMessageBox.RejectRole)
+        boite.exec()
+        if boite.clickedButton() is b_page:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(page)))
+        elif boite.clickedButton() is b_dos:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(page.parent)))
+
+    def ouvrir_rapport(self):
+        if self.dernier_html and self.dernier_html.exists():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.dernier_html)))
+
     def afficher(self, an: Analyse):
         self.analyse = an
-        self.b_analyser.setEnabled(True)
-        self.barre.hide()
         self.b_excel.setEnabled(True)
+        self.b_html.setEnabled(True)
         self.b_mail.setEnabled(True)
+        # catégories ajoutées par le moteur : nouvel onglet avant « Questions au client »
+        for r in an.resultats:
+            if r.categorie not in self.tables:
+                self._onglet_categorie(r.categorie, self.onglets.indexOf(self.t_questions))
         # alertes
         lignes = []
         for niv, txt in an.alertes:
@@ -529,6 +659,24 @@ class Fenetre(QMainWindow):
         if QMessageBox.question(self, TITRE, f"Rapport enregistré :\n{chemin}\n\nL'ouvrir maintenant ?") == QMessageBox.Yes:
             import os
             os.startfile(chemin)  # noqa: S606
+
+    def exporter_page(self):
+        if not self.analyse:
+            return
+        dossier = dossier_application() / "rapports"
+        dossier.mkdir(exist_ok=True)
+        defaut = dossier / f"Rapport analyse - {dt.datetime.now():%Y-%m-%d_%Hh%M}.html"
+        chemin, _ = QFileDialog.getSaveFileName(self, "Enregistrer le rapport HTML", str(defaut), "Page web (*.html)")
+        if not chemin:
+            return
+        try:
+            exporter_html(self.analyse, chemin, titre=Path(chemin).stem)
+        except OSError as e:
+            QMessageBox.warning(self, TITRE, f"Impossible d'enregistrer :\n{e}")
+            return
+        self.dernier_html = Path(chemin)
+        self.b_rapport.setEnabled(True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(chemin))
 
     def copier_email(self):
         if self.analyse:

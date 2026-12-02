@@ -128,6 +128,7 @@ class Analyse:
     questions: list[Question] = field(default_factory=list)
     alertes: list[tuple[str, str]] = field(default_factory=list)
     synthese: list[tuple[str, str, str, str]] = field(default_factory=list)
+    tableaux: list[dict] = field(default_factory=list)  # {titre, type, colonnes, lignes, source}
     maintenance_presente: bool = False
     nb_phrases: int = 0
     langue: str = ""
@@ -150,11 +151,18 @@ RE_TOC = re.compile(r"\.{5,}|…{2,}|(?:\. ){4,}|_{6,}"
 RE_REF_LEGALE = re.compile(r"(?:loi|arrete royal|a\.r\.|ar|decret|ordonnance|code|directive|wet|kb|k\.b\.|"
                            r"koninklijk besluit|besluit)\s+(?:du|van)\s*$")
 RE_TITRE_SECTION = re.compile(r"^[^.;:!?]{2,60}$")  # ligne courte sans ponctuation = titre
+# « Voorwerp van de opdracht        Raamovereenkomst … » (mise en page en colonnes) → « Voorwerp van de opdracht : … »
+RE_COLONNE = re.compile(r"^(\s*)([A-ZÀ-Ý][\w'’()/\-]*(?: [\w'’()/\-]+){0,5}?)[ \t]{3,}(?=\S)(?!\d+\s*$)(.*\S.*)$")
+# titre de section numéroté : « 24.3. Inhoud van de offerte », « Article 12 - Pénalités », « DEEL II. … »
+RE_TITRE_NUM = re.compile(r"^\s*(?:(?:deel|partie|titre|hoofdstuk|chapitre|article|artikel|art\.)\s+)?(?:[IVX]+|\d{1,2})"
+                          r"(?:\.\d{1,2})*\.?\s*[-–:]?\s+[A-Za-zÀ-ÿ]", re.I)
+RE_PUCE = re.compile(r"^\s*(?:[-•–▪○*·]|[a-z]\)|\d{1,2}[).](?![\d.]))\s*")
 
 
 def decouper_phrases(texte: str) -> list[str]:
     texte = texte.replace("\r", "").replace(" ", " ").replace(" ", " ")
-    texte = re.sub("[\ue000-\uf8ff]", " ", texte)  # puces de police Symbol (zone privée Unicode)
+    texte = re.sub("[\ue000-\uf8ff]", "•", texte)  # puces de police Symbol (zone privée Unicode)
+    texte = "\n".join("" if RE_LIGNE_SOMMAIRE.match(l) else RE_COLONNE.sub(r"\1\2 : \3", l) for l in texte.split("\n"))
     phrases: list[str] = []
     for bloc in re.split(r"\n\s*\n", texte):
         bloc = re.sub(r"(\w)-\n(?=[a-zà-ÿ])", r"\1", bloc)
@@ -165,6 +173,11 @@ def decouper_phrases(texte: str) -> list[str]:
 
 
 RE_LIGNE_LIBELLE = re.compile(r"^[A-ZÀ-Ý][\w'’ ()/\-]{1,40}?\s?:(?:\s|$)")  # « Duur: 48 maand », « Objet : »
+# ligne de table des matières : « 14.   PLAATSBEZOEK OF INFORMATIESESSIE          15 » (un seul grand blanc avant le n° de page)
+# n° arabe suivi d'un point (« 14. », « 2.3 ») : « 2   Kwaliteit …   35 » est une ligne de tableau de critères
+RE_LIGNE_SOMMAIRE = re.compile(r"^\s*(?:(?:deel|partie|titre|hoofdstuk|chapitre)\s+)?(?:[IVX]+\.?|\d{1,2}(?:\.\d{1,2})*\.|\d{1,2}(?:\.\d{1,2})+)\s+"
+                               r"\S+(?: \S+)*?\s{3,}\d{1,3}\s*$", re.I)
+RE_NUM_SEUL = re.compile(r"^\s*(?:§\s*\d{1,2}\.?|(?:[IVX]+|\d{1,2})(?:\.\d{1,2})*\.)\s*$")  # « 24.3. », « §1. »
 RE_DEBUT_LIGNE = re.compile(r"^[A-ZÀ-Ý0-9«\"(•\-–]")
 
 
@@ -181,7 +194,9 @@ def paragraphes(lignes: list[str]) -> list[list[str]]:
         if cour:
             prec = cour[-1]
             nouveau = bool(RE_DEBUT_LIGNE.match(l))
-            if (prec.endswith(":") or RE_LIGNE_LIBELLE.match(l)
+            if RE_NUM_SEUL.match(prec):
+                pass  # « 24.3. » ↵ « Inhoud van de offerte » : même titre
+            elif (prec.endswith(":") or RE_LIGNE_LIBELLE.match(l)
                     or (nouveau and (maxi < 50 or len(prec) < 0.6 * maxi))  # bloc de lignes courtes : en-tête
                     or (nouveau and RE_LIGNE_LIBELLE.match(prec) and len(prec) < 0.75 * maxi)):
                 paras.append(cour)
@@ -197,7 +212,7 @@ def _phrases_paragraphe(lignes: list[str]) -> list[str]:
     parts = re.split(r"(?<=[.;!?])\s+(?=[A-ZÀ-Ý0-9«\"(•\-–])", joint)
     fusion: list[str] = []
     for p in parts:
-        if fusion and ABREV.search(fusion[-1]):
+        if fusion and (ABREV.search(fusion[-1]) or RE_NUM_SEUL.match(fusion[-1])):
             fusion[-1] += " " + p
         else:
             fusion.append(p)
@@ -225,7 +240,9 @@ NOMBRES = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "si
            "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "quinze": 15, "vingt": 20, "trente": 30,
            "quarante": 40, "quarante-cinq": 45, "soixante": 60, "nonante": 90, "cent": 100,
            "een": 1, "twee": 2, "drie": 3, "vier": 4, "vijf": 5, "zes": 6, "zeven": 7, "acht": 8,
-           "negen": 9, "tien": 10, "twaalf": 12, "vijftien": 15, "twintig": 20, "dertig": 30, "zestig": 60}
+           "negen": 9, "tien": 10, "twaalf": 12, "vijftien": 15, "twintig": 20, "dertig": 30, "zestig": 60,
+           "veertig": 40, "vijftig": 50, "zeventig": 70, "tachtig": 80, "negentig": 90, "honderd": 100,
+           "septante": 70, "quatre-vingts": 80, "quatre-vingt-dix": 90, "nonante": 90, "cinquante": 50}
 NUM = r"(\d{1,4}(?:[.,]\d+)?|" + "|".join(sorted(NOMBRES, key=len, reverse=True)) + r")"
 UNITES = {"jours": "jours", "jour": "jours", "j": "jours", "jc": "jours calendrier", "jo": "jours ouvrables", "dagen": "jours", "dag": "jours",
           "werkdagen": "jours ouvrables", "kalenderdagen": "jours calendrier", "mois": "mois", "maanden": "mois",
@@ -258,10 +275,13 @@ RE_NOM2 = re.compile(r"(?i:personne de contact|contactpersoon|fonctionnaire diri
                      + r"\s+)?([A-ZÀ-Ý][\w'\-]+(?:\s+[A-ZÀ-Ý][\w'\-]+){1,3})")
 RE_REF = re.compile(r"(?i:r[ée]f[ée]rence(?:\s+du\s+(?:march[ée]|dossier))?|r[ée]f\.|n°\s*(?:du\s+)?(?:march[ée]|dossier)|"
                     r"cahier\s+(?:sp[ée]cial\s+)?des\s+charges\s+n°|CSC\s*n°|bestek\s*(?:nr\.?|n°|nummer)|kenmerk|"
-                    r"dossiernummer|dossier(?=\s*:)|march[ée]\s+public\s+susmentionn[ée]\s*\()\s*:?\s*([A-Z0-9][A-Za-z0-9/._\-]{2,40})")
-RE_OBJET = re.compile(r"(?i:objet\s+du\s+march[ée]|objet\s+de\s+l'offre|objet|voorwerp\s+van\s+de\s+opdracht|betreft|"
-                      r"concerne|onderwerp|intitul[ée](?:\s+du\s+march[ée])?|titel\s+van\s+de\s+opdracht|"
-                      r"naam\s+van\s+de\s+opdracht|uit\s+te\s+schrijven\s+voor|lancer\s+un\s+march[ée]\s+pour)"
+                    r"dossiernummer|referentie(?:nummer)?|dossier(?=\s*:)|march[ée]\s+public\s+susmentionn[ée]\s*\()\s*:?\s*"
+                    r"([A-Z0-9][A-Za-z0-9/._\-]{2,40}(?:\s[-–]\s[A-Za-z0-9/._\-]{2,30}){0,3})")
+# libellé en début de phrase (« Wat de btw betreft: … » n'est pas un objet), sauf « … uit te schrijven voor: »
+RE_OBJET = re.compile(r"(?:^\s*(?:[\dIVX]+[.)]?\s*)*(?i:objet\s+du\s+march[ée]|objet\s+de\s+l'offre|objet|"
+                      r"voorwerp\s+van\s+de\s+opdracht|betreft|concerne|onderwerp|intitul[ée](?:\s+du\s+march[ée])?|"
+                      r"titel\s+van\s+de\s+opdracht|naam\s+van\s+de\s+opdracht)"
+                      r"|(?i:uit\s+te\s+schrijven\s+voor|lancer\s+un\s+march[ée]\s+pour))"
                       r"\s*:\s*(.{10,220}?)(?:\.\s|$|\s\|)")
 # objet « métier » (préféré dans la synthèse quand plusieurs objets sont lus)
 RE_OBJET_METIER = re.compile(r"ascenseur|lift|elevat|monte-charge|entretien|maintenance|onderhoud|moderni|renov|"
@@ -273,8 +293,20 @@ RE_PA_FACTURE = re.compile(r"(?i:factu(?:re|ur)s?\b[^.]{0,60}?\b(?:adress[ée]e?
 RE_LIEU = re.compile(r"(?i:lieu\s+d'ex[ée]cution|lieux?\s+de\s+(?:la\s+)?prestations?|lieu\s+des\s+(?:travaux|prestations)|"
                      r"adresse\s+du\s+(?:chantier|site)|plaats\s+(?:van\s+)?uitvoering|uitvoeringsplaats|"
                      r"plaats\s+van\s+de\s+werken|adres\s+van\s+de\s+werf)\s*:\s*(.{3,200}?)\.?$")
-RE_MONTANT_EST = re.compile(r"(?:montant\s+estim[ée]|valeur\s+estim[ée]e|estimation\s+du\s+march[ée]|budget(?:\s+estim[ée])?|"
-                            r"geraamd\s+bedrag|raming|geschatte\s+waarde|beperkte\s+waarde|faible\s+montant)[^.\d]{0,40}?"
+RE_SEUIL = re.compile(r"bedrag van|het bedrag|drempel|seuil|niet bereikt|lager dan|inferieur a|en dessous de")
+RE_MAX_LBL = re.compile(r"(?:totale\s+)?maximale\s+waarde|montant\s+maxim|valeur\s+maximale|maximumbedrag")
+RE_FORMULE = re.compile(r"(?<![A-Za-z])[kKpP]\s*=\s*[^.;]{5,90}")
+RE_VERBE_DEPOT = re.compile(r"indien|bezorg|overma|verstu|verzend|remett|remis|depos|envo|transmet|parvenir|"
+                            r"onderwerp van de mail|objet du mail|objet de l'e-mail")
+RE_ANNEXE_LOI = re.compile(r"\s*(?:van|bij|de|du|a|aan)\s+(?:de\s+|la\s+|l'|het\s+)?(?:wet|loi|kb|k\.b\.|ar|a\.r\.|arrete|besluit|"
+                           r"code|richtlijn|directive|overheidsopdrachtenwet|reglement)")
+RE_SOUS_ENTETE = re.compile(r"aantal|tarief|hoeveelhe|quantit|eenheid|unite|prijs|prix|bedrag|montant")
+RE_LOT = re.compile(r"(?<![a-z])(?:perceel|lot)\s+(\d{1,2})\s*[:\-–]\s*(.{3,140}?)\s*$", re.I)
+RE_NB_LOTS = re.compile(r"(?:bestaat\s+uit|comporte|comprend|divis[ée]\s+en|est\s+r[ée]parti\s+en|in)\s+(\d{1,2})\s+(?:percelen|lots)\b",
+                        re.I)
+RE_MONTANT_EST = re.compile(r"(?:maximale\s+waarde|totale\s+maximale\s+waarde|montant\s+maxim(?:al|um)|valeur\s+maximale|"
+                            r"maximumbedrag|montant\s+estim[ée]|valeur\s+estim[ée]e|estimation\s+du\s+march[ée]|budget(?:\s+estim[ée])?|"
+                            r"geraamd\s+bedrag|raming|geschatte\s+waarde|beperkte\s+waarde|faible\s+montant)[^.\d]{0,70}?"
                             r"((?:<|≤|inf[ée]rieur\s+[àa]|minder\s+dan|max(?:imum)?\.?)?\s*(?:€\s*)?\d{1,3}(?:[ .]\d{3})+"
                             r"(?:,\d{1,2})?\s*(?:€|EUR|euros?)(?:\s*(?:HTVA|hors\s+TVA|TVAC|excl(?:usief|\.)?\s*BTW|"
                             r"incl(?:usief|\.)?\s*BTW))?)", re.I)
@@ -282,28 +314,41 @@ RE_CRIT_PAIRE = re.compile(r"(?<![a-z])(prix|prijs|qualite(?:\s+technique)?|kwal
                            r"delai(?:\s+d'(?:execution|intervention))?|uitvoeringstermijn|interventietermijn|termijn|"
                            r"duurzaamheid|environnement|milieu|service\s+apres-vente|methodologie|organisation|organisatie|"
                            r"planning|plan\s+de\s+maintenance|onderhoudsplan)(?![a-z])[^0-9]{0,30}?(?<![\d.,])(\d{1,3})"
-                           r"(?![\d.,/])\s*(%|points?|punten|pts)?")
+                           r"(?![\d.,/])(?!\s*(?:\(|uur|uren|u\b|h\b|heures?|dagen|dag\b|jours?|minuten|minutes?|min\b|"
+                           r"werkdagen|kalenderdagen|maanden|maand|mois|jaar|ans?\b|euro|eur\b|€))\s*(%|points?|punten|pts)?")
 # champ de modèle resté tel quel (« Libelle_Critere01 », « [à compléter] », « XXXX »)
 RE_CHAMP_VIDE = re.compile(r"\b[A-Z][a-z]+_[A-Z][A-Za-z]{2,}\d*\b|\[\s*(?:à compléter|a completer|te vervolledigen|"
                            r"in te vullen|invullen|xxx+|\.{3,})\s*\]|\bXXXX+\b")
+RE_UEA = re.compile(r"uniform europees aanbestedingsdocument|document unique de marche europeen|\buea\b|\bespd\b|\bdume\b")
+RE_ANNEXE_ACTION = re.compile(r"(?:bijlage|annexe)\s+(?:n°\s*|nr\.?\s*)?(\d{1,2}|[a-z])\b[^.;]{0,80}?\b(?:invullen|ingevuld|in te vullen|"
+                              r"ondertekend|ondertekenen|te ondertekenen|bijvoegen|toevoegen|toe te voegen|vervolledig\w*|"
+                              r"compl[ée]t\w*|sign[ée]\w*|joindre|jointe?s?|remplir|rempli\w*)"
+                              r"|\b(?:invullen|vervolledig\w*|ingevulde|compl[ée]ter|remplir|joindre)\b[^.;]{0,60}?"
+                              r"(?:bijlage|annexe)\s+(?:n°\s*|nr\.?\s*)?(\d{1,2}|[a-z])\b")
+RE_SELECTION_FORTE = re.compile(r"minima|minimum|minstens|ten minste|au moins|moet|moeten|doit|doivent|dient|dienen|"
+                                r"vereist|exig|verplicht|obligatoire|requis")
+RE_ATTEST_EXCLUSION = re.compile(r"rsz|onss|sociale zekerheid|securite sociale|fiscale schulden|dettes fiscales|strafregister|"
+                                 r"casier judiciaire|faillissement|faillite|niet-faling|non-faillite")
+RE_QUESTIONS = re.compile(r"\b(?:vragen|vraag|opmerkingen|questions?|renseignements|forum)\b")
+RE_PERIODE = re.compile(r"\s*(?:tem|t\.e\.m\.?|tot en met|tot|au|jusqu'au|-|–)\s*\d{1,2}\s?[/.\-]\s?\d{1,2}")
 RE_OFFRE = re.compile(r"\b(?:offres?|offertes?|soumissions?|inschrijvings?|prijsofferte|prijsvoorstel|devis)\b")
 RE_ECHEANCE = re.compile(r"au plus tard|ten laatste|uiterlijk|avant le|pour le|tot en met|limite|parvenir|deadline|"
                          r"\b(?:voor|avant|tegen)\s+(?:\w+dag\s+)?$")
 # « Le pouvoir adjudicateur est la SLSP … », « De aanbestedende overheid is de FOD … »
 RE_PA_EST = re.compile(r"(?i:pouvoir\s+adjudicateur|ma[îi]tre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|"
-                       r"opdrachtgever|bouwheer)\s+(?:est|is)\s+(?:la\s+|le\s+|l'|de\s+|het\s+)([A-ZÀ-Ý«][^,;.]{2,100})")
+                       r"opdrachtgever|bouwheer)\s+(?:est|is)\s+(?:la\s+|le\s+|l'|de\s+|het\s+)?([A-ZÀ-Ý«][^,;.]{2,100})")
 # « De opdracht betreft … », « Le marché porte sur … »
 RE_OBJET_PHRASE = re.compile(r"(?i:(?:de|deze)\s+opdracht\s+betreft|le\s+(?:présent\s+)?march[ée]\s+(?:porte\s+sur|a\s+pour\s+objet|"
                              r"concerne))\s+(.{10,200}?)(?:\.\s|\.?$)")
 # organisme en en-tête de lettre / de cahier des charges (texte normalisé)
-RE_ORGANISME = re.compile(r"^(?:commune|ville|cpas|ocmw|gemeente|stad|spf|fod|service public|federale overheidsdienst|rijksdienst|"
+RE_ORGANISME = re.compile(r"^(?:vzw|asbl|ivzw|aisbl|commune|ville|cpas|ocmw|gemeente|stad|spf|fod|service public|federale overheidsdienst|rijksdienst|"
                           r"office national|region|gewest|province|provincie|intercommunale|regie|slsp|societe de logement|"
                           r"woonmaatschappij|sociale huisvestingsmaatschappij|acp|vme|association des coproprietaires|"
                           r"vereniging van mede-eigenaars|residentie|residence|zone de police|politiezone|universite|"
                           r"universiteit|hopital|ziekenhuis|chu|haute ecole|hogeschool)\b")
 RE_NB_LIBELLE = re.compile(r"^\s*(?:nombre\s+d'(?:ascenseurs|appareils|installations)|aantal\s+(?:liften|toestellen|installaties))"
                            r"\s*:?\s*$")
-RE_PA = re.compile(r"(?i:pouvoir\s+adjudicateur|ma[îi]tre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|"
+RE_PA = re.compile(r"(?i:pouvoir\s+adjudicateur|ma[îi]tre\s+(?:de\s+l'|d')ouvrage|aanbestedende\s+(?:overheid|dienst)|aanbesteder|"
                    r"opdrachtgever|bouwheer)\s*:\s*(.{3,150}?)(?:\.\s|$|\s\|)")
 RE_SYNDIC = re.compile(r"(?i:syndic|gestionnaire\s+de\s+l'immeuble|syndicus)\s*:\s*(.{3,120}?)(?:\.\s|$|\s\|)")
 RE_ADRESSE = re.compile(r"(?i:rue|avenue|av\.|chauss[ée]e|boulevard|bd|place|square|dr[èe]ve|clos|all[ée]e|chemin|quai|"
@@ -330,7 +375,7 @@ RE_FREQ_NUM = re.compile(NUM + r"\s+(?:visites?|passages?|entretiens?|interventi
                          r"onderhoudsbezoeken|onderhoudsbeurten|beurten|inspections?)(?:\s+(?:d'entretien|de maintenance|"
                          r"preventifs?|preventives?|periodiques?|obligatoires?|minimum|au minimum))?\s+(?:par|per|/)\s*"
                          r"(an|annee|jaar|mois|maand|trimestre|semestre|kwartaal)(?![a-z])")
-RE_FREQ_X = re.compile(r"(?<![\d,.])(\d{1,2})\s*(?:x|fois)\s*(?:/|par|per)\s*(an|annee|jaar|mois|maand|trimestre|semestre)"
+RE_FREQ_X = re.compile(r"(?<![\d,.])(\d{1,2})\s*(?:x|fois|maal|keer)\s*(?:/|par|per)\s*(an|annee|jaar|mois|maand|trimestre|semestre)"
                        r"(?![a-z])")
 RE_ARTICLES = re.compile(r"articles?\s+\d+(?:/\d+)?(?:\s*(?:,|a|à|et|tot|en)\s*\d+(?:/\d+)?)*")
 RE_POINTS = re.compile(r"^\s*(?:\d+[.)]\s*)?(.{4,120}?)\s*\(\s*(\d{1,3})\s*(?:points?|pts|%)\s*\)")
@@ -356,7 +401,7 @@ RE_NOM3 = re.compile(r"(?i:\bnom)\s*:\s*(?:" + TITRES + r"\s+)?([A-ZÀ-Ý][\w'\-
 
 
 DEDOUBLON_PAR_DONNEE = {"norme", "id_procedure", "id_adresse", "id_critere", "montant_estime", "champ_vide", "id_pa",
-                        "id_objet", "nb_ascenseurs"}
+                        "id_objet", "nb_ascenseurs", "lot", "nb_lots", "selection", "exclusion", "id_ref", "montant_max"}
 RE_MOTS_NL = re.compile(r"\b(?:het|een|van|voor|wordt|worden|zijn|niet|deze|wij|uw|bij|naar)\b")
 RE_MOTS_FR = re.compile(r"\b(?:le|la|les|des|du|une|est|pour|dans|sont|aux|vous|nous|par)\b")
 
@@ -417,6 +462,7 @@ class Regles:
         p = b["penalites"]
         self.pen = MotsCles(p["mots"])
         self.pen_neg = MotsCles(p["negation"])
+        self.pen_exclure = MotsCles(p.get("exclure", []))
         self.pen_plafond = MotsCles(p["plafond"])
         self.pen_grave = MotsCles(p["grave"])
         self.pen_motifs = {k: MotsCles(m) for k, m in p["motifs"].items()}
@@ -428,6 +474,12 @@ class Regles:
         m = b["maintenance"]
         self.mnt_ctx = MotsCles(m["contexte"])
         self.mnt_objet = MotsCles(m.get("objet_fort", []))
+        self.sections = {k: MotsCles(v) for k, v in b.get("sections", {}).items()}
+        self.pieces_exigence = MotsCles(b.get("pieces_exigence", []))
+        self.selection_exigence = MotsCles(b.get("selection_exigence", []))
+        t = b.get("tableaux", {})
+        self.tab_prix = MotsCles(t.get("prix", []))
+        self.tab_inventaire = MotsCles(t.get("inventaire", []))
         self.mnt_types = {k: MotsCles(x) for k, x in m["types_contrat"].items()}
         self.mnt_perm = MotsCles(m["permanence"])
         self.mnt_inclus = MotsCles(m["inclus"])
@@ -523,11 +575,16 @@ class Analyseur:
                                    or any(self.r.mnt_objet.cherche(ph.n) for ph in phrases))
         an.langue = detecter_langue(" ".join(ph.n for ph in phrases))
         self.liste_incluse = 0  # nb de lignes restantes d'une liste « compris dans le prix »
+        self.section, self.derniere_piece, self.pieces_vues = None, None, set()
+        self.tableaux = []
         self.procedure_negociee = any("negociee" in ph.n for ph in phrases)
 
         for ph in phrases:
             if RE_TOC.search(ph.texte):  # table des matières : ignorée
                 continue
+            self.maj_section(ph)
+            self.d_pieces(ph)
+            self.d_selection(ph)
             self.d_dates(ph)
             self.d_durees(ph)
             self.d_visite(ph)
@@ -541,12 +598,15 @@ class Analyseur:
             self.d_technique(ph)
             self.d_divers(ph)
         self.en_tete(phrases)
+        self.pieces_globales(phrases)
+        self.tableaux_documents(documents)
         self.synthese_visite()
         self.inventaire(documents, phrases)
         self.fusionner_contacts()
         self.dedoublonner()
         self.contradictions()
         an.resultats = self.res
+        an.tableaux = self.tableaux_checklist() + self.tableaux
         an.synthese = self.construire_synthese(an)
         an.questions = self.construire_questions(an)
         an.alertes = self.construire_alertes(an)
@@ -582,6 +642,14 @@ class Analyseur:
             if not cle and m.start() < 15 and ph.avant.rstrip().endswith(":") and len(ph.avant) < 90:
                 na = norm(ph.avant.rstrip())
                 cle = plus_proche(na, len(na), len(na), self.r.dates, portee=20)
+            if cle == "remise_offres" and RE_QUESTIONS.search(ph.n) and not RE_OFFRE.search(ph.n):
+                cle = "questions"  # « Vragen kunnen ingediend worden … tot 21/12 » : période des questions
+            if cle and RE_PERIODE.match(ph.n[m.end():m.end() + 40]):
+                # « van 30/11/2026 tem 21/12/2026 » : début de période, la date utile est la seconde
+                cfg = self.r.dates[cle][0]
+                self.ajouter(ph, cfg["categorie"], cfg["libelle"] + " — début de période", valeur, A_CONFIRMER, "INFO",
+                             surligner=ph.texte[m.start():m.end()], cle="date_debut_periode", donnee=d.isoformat())
+                continue
             orig = ph.texte[m.start():m.end()]
             if cle:
                 cfg = self.r.dates[cle][0]
@@ -673,6 +741,184 @@ class Analyseur:
         self.ajouter(ph, "Visite", "Mention de visite des lieux", classe, statut, niveau, " ".join(rem),
                      surligner=r.visite.premier(ph.n), cle="visite_mention", donnee=classe)
 
+    # ----------------------------------------------------------- SECTIONS DU CAHIER DES CHARGES
+    def maj_section(self, ph: Phrase):
+        """Section courante d'après le dernier titre numéroté (« 24.3. Inhoud van de offerte » → pièces)."""
+        if len(ph.texte) > 110 or not (RE_TITRE_NUM.match(ph.texte) or (ph.texte.isupper() and len(ph.texte) < 80)):
+            return
+        if ph.texte.rstrip().endswith((".", ";")) and len(ph.texte) > 60:
+            return
+        self.section = next((nom for nom, mc in self.r.sections.items() if mc.cherche(ph.n)), None)
+        self.derniere_piece = None
+
+    def _piece(self, ph: Phrase, texte: str, cle_unique: str):
+        if cle_unique in self.pieces_vues:
+            return None
+        self.pieces_vues.add(cle_unique)
+        exig = self.r.pieces_exigence.premier(ph.n)
+        r = self.ajouter(ph, "Éliminatoire & documents", "Pièce à remettre avec l'offre", texte[:170], TROUVE,
+                         "CRITIQUE" if exig else "ÉLEVÉ",
+                         "Exigence forte : « " + exig + " »" if exig else "", surligner=texte[:60], cle="piece",
+                         donnee=cle_unique)
+        r._exigence = "OBLIGATOIRE (" + exig + ")" if exig else "demandée"
+        return r
+
+    def d_pieces(self, ph: Phrase):
+        if self.section != "pieces":
+            return
+        puce = RE_PUCE.match(ph.texte)
+        if puce and len(ph.texte) > puce.end() + 2:
+            t = ph.texte[puce.end():].strip()
+            self.derniere_piece = self._piece(ph, t, "p:" + norm(t)[:50]) or self.derniere_piece
+        elif self.derniere_piece is not None:
+            exig = self.r.pieces_exigence.premier(ph.n)
+            if exig and self.derniere_piece.niveau != "CRITIQUE":  # « … kan leiden tot de onregelmatigheid »
+                self.derniere_piece.niveau = "CRITIQUE"
+                self.derniere_piece.remarque = "Exigence forte : « " + exig + " »"
+                self.derniere_piece._exigence = "OBLIGATOIRE (" + exig + ")"
+
+    def pieces_globales(self, phrases: list[Phrase]):
+        """Annexes à compléter / signer / joindre et UEA, où qu'elles soient citées."""
+        uea = next((ph for ph in phrases if RE_UEA.search(ph.n)), None)
+        if uea and not any(x.startswith("uea") for x in self.pieces_vues):
+            self._piece(uea, "UEA / ESPD (Document unique de marché européen) — à compléter", "uea")
+        for ph in phrases:
+            if RE_TOC.search(ph.texte):
+                continue
+            for m in RE_ANNEXE_ACTION.finditer(ph.n):
+                num = (m.group(1) or m.group(2)).upper()
+                if any(norm(f"{w} {num}") in x for x in self.pieces_vues for w in ("bijlage", "annexe")):
+                    continue
+                cle = f"annexe {num}"
+                if cle in self.pieces_vues:
+                    continue
+                voisine = max((r for r in self.res if r.cle == "piece" and 0 <= ph.i - r.ordre <= 4), key=lambda r: r.ordre,
+                              default=None)  # la plus proche au-dessus
+                if voisine is not None:  # déjà relevée dans la liste « contenu de l'offre » juste au-dessus
+                    if not re.search(r"(?:bijlage|annexe)\s+" + re.escape(num.lower()) + r"\b", norm(voisine.valeur)):
+                        voisine.valeur += f" (bijlage {num})"
+                    self.pieces_vues.add(cle)
+                    continue
+                self._piece(ph, f"Annexe / bijlage {num} : " + ph.texte[:150], cle)
+                self.pieces_vues.add(f"p:bijlage {num.lower()}")
+
+    def d_selection(self, ph: Phrase):
+        if self.section not in ("selection", "exclusion") or len(ph.texte) < 25:
+            return
+        k = self.r.selection_exigence.premier(ph.n)
+        if not k or ph.texte.rstrip().endswith(":"):
+            return
+        if not RE_PUCE.match(ph.texte) and not RE_SELECTION_FORTE.search(ph.n):
+            return  # phrase d'explication, pas une exigence
+        if self.section == "exclusion":
+            m = RE_ATTEST_EXCLUSION.search(ph.n)
+            if m:
+                self.ajouter(ph, "Éliminatoire & documents", "Motif d'exclusion / attestation", ph.texte[:200], TROUVE,
+                             "ÉLEVÉ", surligner=ph.texte[m.start():m.end()], cle="exclusion", donnee=m.group())
+            return
+        self.ajouter(ph, "Éliminatoire & documents", "Critère de sélection (à prouver)", ph.texte[:230], TROUVE, "ÉLEVÉ",
+                     surligner=k, cle="selection", donnee=norm(ph.texte)[:60])
+
+    def tableaux_checklist(self) -> list[dict]:
+        t = []
+        pieces = sorted((r for r in self.res if r.cle == "piece"), key=lambda r: r.ordre)
+        if pieces:
+            t.append({"titre": "Checklist des pièces à remettre", "type": "checklist",
+                      "colonnes": ["Pièce", "Exigence", "Source"],
+                      "lignes": [[r.valeur, getattr(r, "_exigence", "demandée"), r.source] for r in pieces]})
+        sel = [r for r in self.res if r.cle == "selection"]
+        if sel:
+            t.append({"titre": "Critères de sélection à prouver", "type": "selection", "colonnes": ["Exigence", "Source"],
+                      "lignes": [[r.valeur, r.source] for r in sel]})
+        return t
+
+    # ----------------------------------------------------------- TABLEAUX (Excel) : inventaire, bordereau de prix
+    def tableaux_documents(self, documents: list[DocumentExtrait]):
+        for d in documents:
+            if d.doublon_de:
+                continue
+            for p in d.pages:
+                rows = getattr(p, "tableau", None)
+                if rows:
+                    self._tableau(p, rows)
+
+    def _tableau(self, page: Page, rows: list):
+        r = self.r
+        i = 0
+        while i < len(rows):
+            num, cells = rows[i]
+            pleines = [c for c in cells if c]
+            n_ent = norm(" ".join(pleines))
+            if len(pleines) >= 3 and sum(1 for c in pleines if not re.fullmatch(r"[\d.,\s%€-]+", c)) >= 0.6 * len(pleines) \
+                    and (r.tab_prix.cherche(n_ent) or len(r.tab_inventaire.trouve(n_ent)) >= 2):
+                genre = "bordereau" if r.tab_prix.cherche(n_ent) else "inventaire"
+                entete = list(cells)
+                lignes, groupe, j = [], "", i + 1
+                while j < len(rows):
+                    _, c2 = rows[j]
+                    p2 = [c for c in c2 if c]
+                    n2 = norm(" ".join(p2))
+                    if len(p2) >= 3 and (r.tab_prix.cherche(n2) or len(r.tab_inventaire.trouve(n2)) >= 2) \
+                            and not any(re.fullmatch(r"\d+", c) for c in p2[:1]):
+                        break  # nouvel en-tête
+                    if len(p2) == 1 and len(p2[0]) < 60 and not re.search(r"tota", n2):
+                        groupe = p2[0]  # « Perceel 1 »
+                    elif len(p2) >= 2 and not any(re.search(r"\d", c) for c in p2) and RE_SOUS_ENTETE.search(n2):
+                        pass  # sous-en-tête « Aantal uren | Tarief per uur »
+                    elif len(p2) >= 2 and not re.search(r"\b(?:totaal|total|sous-total|subtotaal)\b", n2):
+                        lignes.append([groupe] + list(c2))
+                    j += 1
+                if lignes:
+                    larg = max(len(l) for l in lignes)
+                    cols = (["Groupe"] + entete + [""] * larg)[:larg]
+                    lignes = [l + [""] * (larg - len(l)) for l in lignes]
+                    utiles = [k for k in range(larg) if any(l[k] for l in lignes) or (k > 0 and cols[k])]
+                    cols = [cols[k] or ("N°" if k == 1 else f"Col. {k}") for k in utiles]
+                    lignes = [[l[k] for k in utiles] for l in lignes]
+                    src = f"{page.fichier}, {page.label} (L{num})"
+                    titre = ("Bordereau / inventaire des prix" if genre == "bordereau" else "Inventaire des installations")
+                    self.tableaux.append({"titre": f"{titre} — {page.fichier}", "type": genre, "colonnes": cols,
+                                          "lignes": lignes, "source": src})
+                    self._resume_tableau(page, genre, cols, lignes, src)
+                i = j
+                continue
+            i += 1
+
+    def _resume_tableau(self, page: Page, genre: str, cols: list, lignes: list, src: str):
+        cat = "Technique & travaux" if genre == "inventaire" else "Clauses financières"
+        res = Resultat(cat, "", "", TROUVE, "ÉLEVÉ", fichier=page.fichier, chemin=page.chemin, page=page.numero,
+                       localisation=page.label, est_pdf=page.est_pdf, extrait=f"Tableau lu dans {src}")
+        groupes = sorted({l[0] for l in lignes if cols and cols[0] == "Groupe" and l[0]})
+        if genre == "inventaire":
+            res.element, res.cle, res.donnee = "Nombre d'ascenseurs / installations", "nb_ascenseurs", str(len(lignes))
+            res.valeur = f"{len(lignes)} (inventaire {page.fichier})"
+            res.remarque = "Compté ligne par ligne dans le tableau d'inventaire."
+            self.res.append(res)
+            nc = [norm(c) for c in cols]
+            km = next((k for k, c in enumerate(nc) if re.search(r"merk|marque|fabrikant|fabricant", c)), None)
+            if km is not None:
+                cpt: dict[str, int] = {}
+                for l in lignes:
+                    m = re.split(r"[\s(\-]", l[km].strip().upper() or "?")[0] or "?"
+                    cpt[m] = cpt.get(m, 0) + 1
+                v = ", ".join(f"{k} {n}" for k, n in sorted(cpt.items(), key=lambda x: -x[1]))
+                self.res.append(Resultat(cat, "Marques des installations", v, TROUVE, "ÉLEVÉ",
+                                         remarque="Marques concurrentes / systèmes fermés : vérifier l'accès aux pièces et logiciels.",
+                                         fichier=page.fichier, chemin=page.chemin, page=page.numero, localisation=page.label,
+                                         cle="marques", donnee=v, extrait=f"Tableau lu dans {src}"))
+            ka = next((k for k, c in enumerate(nc) if re.search(r"bouwjaar|annee|jaar|year|mise en service", c)), None)
+            if ka is not None:
+                ans = sorted(int(m.group()) for l in lignes for m in [re.search(r"(?:19|20)\d\d", l[ka])] if m)
+                if ans:
+                    self.res.append(Resultat(cat, "Années de construction", f"{ans[0]} à {ans[-1]} (médiane {ans[len(ans) // 2]})",
+                                             TROUVE, "MOYEN", fichier=page.fichier, chemin=page.chemin, page=page.numero,
+                                             localisation=page.label, cle="annees", extrait=f"Tableau lu dans {src}"))
+        else:
+            res.element, res.cle, res.donnee = "Bordereau de prix — postes à chiffrer", "bordereau", str(len(lignes))
+            res.valeur = f"{len(lignes)} poste(s) à chiffrer" + (f" — groupes : {', '.join(groupes)}" if groupes else "")
+            res.remarque = "Tous les postes doivent être chiffrés (souvent sous peine d'irrégularité)."
+            self.res.append(res)
+
     def en_tete(self, phrases: list[Phrase]):
         """Organisme et titre du marché lus dans l'en-tête de la 1re page (lettre ou cahier des charges)."""
         vus: set[str] = set()
@@ -684,7 +930,7 @@ class Analyseur:
             vus.add(f)
             org = next((x for x in premieres if len(x.texte) <= 120 and RE_ORGANISME.match(x.n)), None)
             if org:
-                v = re.split(r"\s+[-–]\s+|\s{3,}", org.texte)[0].strip()
+                v = re.split(r"\s+[-–]\s+|\s{3,}|\s+:\s+", org.texte)[0].strip()
                 self.ajouter(org, "Administratif & dates", "Pouvoir adjudicateur / maître d'ouvrage", v, A_CONFIRMER, "INFO",
                              "Lu dans l'en-tête du document.", surligner=v[:60], cle="id_pa", donnee=norm(v)[:60])
             titre = next((x for x in premieres if 15 <= len(x.texte) <= 200 and RE_OBJET_METIER.search(x.n)
@@ -808,8 +1054,13 @@ class Analyseur:
         if "factu" in ph.n or not re.search(r"offre|soumission|indiening|offerte|depot|deposer|introdu",
                                             ph.n + " " + norm(ph.avant)):
             return  # « factures envoyées par e-mail » ≠ mode de dépôt de l'offre
+        propre = re.search(r"offre|soumission|indiening|offerte|depot|deposer|introdu", ph.n)
         for type_, mc in self.r.depot.items():
             m = mc.premier(ph.n)
+            if m and type_.startswith("Dépôt papier") and re.search(r"onderteken|sign|handtekening", ph.n):
+                continue  # « ondertekend op papier » : signature, pas mode de dépôt
+            if m and not propre and not RE_VERBE_DEPOT.search(ph.n):
+                continue  # l'offre est citée dans la phrase précédente mais rien n'est déposé ici
             if m:
                 if interdit and type_ != "Signature électronique":
                     self.ajouter(ph, "Administratif & dates", "Mode de dépôt INTERDIT", type_, TROUVE, "ÉLEVÉ",
@@ -828,6 +1079,8 @@ class Analyseur:
             mc = r.pen_sanctions.premier(ph.n)
             if not mc or not r.pen_sanctions_app.cherche(ph.n) or re.match(r"\s*\d+\.\s*(?:loi|arrete|reglement)", ph.n):
                 return
+        if r.pen_exclure.cherche(ph.n):
+            return  # « Strafwetboek », « mededinging » : sanction légale, pas une pénalité du contrat
         if r.pen_neg.cherche(ph.n):
             self.ajouter(ph, "Pénalités", "Mention « pas de pénalité »", "Formulation négative", A_CONFIRMER, "FAIBLE",
                          surligner=mc, cle="penalite_neg")
@@ -974,7 +1227,12 @@ class Analyseur:
             if RE_TITRE_SECTION.match(ph.texte) and len(ph.texte) < 40:
                 continue  # simple titre « Cautionnement »
             vals = [m.group().strip() for m in RE_MONTANT.finditer(ph.texte)]
-            vals += [ph.texte[m.start():m.end()] for m in RE_DUREE.finditer(ph.n)]
+            if not vals and ph.texte.rstrip().endswith(":") and ph.apres:  # « Volgende borgtocht wordt gevraagd: » ↵ « 3% … »
+                vals = [m.group().strip() for m in RE_MONTANT.finditer(ph.apres)]
+            if not (vals and type_ in ("Cautionnement / garantie bancaire", "Retenue de garantie", "Assurances")):
+                vals += [ph.texte[m.start():m.end()] for m in RE_DUREE.finditer(ph.n)]
+            if type_ == "Révision des prix / indexation":
+                vals = [m.group().strip() for m in RE_FORMULE.finditer(ph.texte)]
             if re.search(r"\baucune?\b|\bpas de\b|n'y a pas|\bneant\b|\bgeen\b|niet van toepassing", ph.n):
                 self.ajouter(ph, "Clauses financières", type_, "NÉANT / NON EXIGÉ (formulation négative)", TROUVE,
                              "FAIBLE", surligner=k, cle="fin", donnee=type_)
@@ -986,9 +1244,10 @@ class Analyseur:
     def d_identification(self, ph: Phrase):
         cat = "Administratif & dates"
         for m in RE_REF.finditer(ph.texte):
-            if re.search(r"\d", m.group(1)):
-                self.ajouter(ph, cat, "Référence du marché / dossier", m.group(1), TROUVE, "INFO", surligner=m.group(1),
-                             cle="id_ref", donnee=m.group(1).upper())
+            v = m.group(1).rstrip("._-")
+            if re.search(r"\d", v):
+                self.ajouter(ph, cat, "Référence du marché / dossier", v, TROUVE, "INFO", surligner=v,
+                             cle="id_ref", donnee=re.sub(r"_PUB\d*$", "", re.sub(r"\s+", "", v.upper())))
         for rx, el, cle in ((RE_OBJET, "Objet du marché", "id_objet"), (RE_PA, "Pouvoir adjudicateur / maître d'ouvrage", "id_pa"),
                             (RE_SYNDIC, "Syndic / gestionnaire", "id_syndic")):
             m = rx.search(ph.texte)
@@ -998,7 +1257,8 @@ class Analyseur:
             elif (ph.apres and len(ph.apres) < 160
                   and (re.fullmatch(r"\s*" + LABELS_SEULS[cle] + r"\s*:\s*", ph.texte, re.I)
                        or (re.fullmatch(r"\s*(?:[IVX]+|\d+)(?:\.\d+)*\.?\s+" + LABELS_SEULS[cle] + r"\s*", ph.texte, re.I)
-                           and re.match(r"[A-ZÀ-Ý«]", ph.apres) and not ph.apres.rstrip().endswith(":")))):
+                           and re.match(r"[A-ZÀ-Ý«]", ph.apres) and not ph.apres.rstrip().endswith(":")
+                           and not RE_PA_EST.search(ph.apres) and not RE_OBJET_PHRASE.search(ph.apres)))):
                 # « Pouvoir adjudicateur : » seul sur sa ligne → la valeur est la ligne suivante
                 self.ajouter(ph, cat, el, ph.apres.strip(" :-–"), TROUVE, "INFO", surligner=ph.texte[:40], cle=cle,
                              donnee=norm(ph.apres)[:60])
@@ -1029,13 +1289,24 @@ class Analyseur:
             self.ajouter(ph, cat, "Lieu d'exécution", v, TROUVE, "MOYEN", surligner=m.group(1)[:60], cle="id_lieu",
                          donnee=norm(v)[:60])
         m = RE_MONTANT_EST.search(ph.texte)
-        if m:
+        if m and not RE_SEUIL.search(ph.n[m.start():m.start(1)]):  # « … het bedrag van 30 000 EUR » = seuil légal
             v = re.sub(r"\s+", " ", m.group(1)).strip()
-            self.ajouter(ph, cat, "Montant estimé / seuil", v, TROUVE, "MOYEN", surligner=m.group(1).strip()[:40],
-                         cle="montant_estime", donnee=re.sub(r"\D", "", v))
+            maxi = RE_MAX_LBL.match(ph.n[m.start():])
+            self.ajouter(ph, cat, "Montant maximal (accord-cadre)" if maxi else "Montant estimé / seuil", v, TROUVE, "MOYEN",
+                         surligner=m.group(1).strip()[:40], cle="montant_max" if maxi else "montant_estime",
+                         donnee=re.sub(r"\D", "", v))
         k = self.r.procedures.premier(ph.n)
         if k:
             self.ajouter(ph, cat, "Procédure / type de marché", k, TROUVE, "INFO", surligner=k, cle="id_procedure", donnee=k)
+        m = RE_LOT.search(ph.texte)
+        if m and len(ph.texte) < 200:
+            self.ajouter(ph, cat, f"Lot {int(m.group(1))}", m.group(2).strip(" .;"), TROUVE, "ÉLEVÉ", surligner=m.group(0)[:60],
+                         cle="lot", donnee=str(int(m.group(1))))
+        m = RE_NB_LOTS.search(ph.texte)
+        if m:
+            self.ajouter(ph, cat, "Nombre de lots", m.group(1), TROUVE, "ÉLEVÉ",
+                         "Offre possible par lot : vérifier les lots qui vous concernent.", surligner=m.group(0),
+                         cle="nb_lots", donnee=m.group(1))
         k = self.r.criteres.premier(ph.n)
         if k:  # critères présentés en tableau : « Prijs | 100 », « Prix 60 % », « Qualité (40 points) »
             fen = [ph.n[ph.n.find(k):]]
@@ -1192,6 +1463,8 @@ class Analyseur:
         cites: dict[str, Phrase] = {}
         for ph in phrases:
             for m in RE_ANNEXE.finditer(ph.texte):
+                if RE_ANNEXE_LOI.match(norm(ph.texte[m.end():m.end() + 50])):
+                    continue  # « bijlage II van de wet » : annexe d'un texte légal
                 ident = norm(m.group(1))[:6].replace("bijlag", "bijlage") + " " + m.group(2).upper()
                 cites.setdefault(ident, ph)
         # titres d'annexes donnés au sommaire (« ANNEXE B: ATTESTATION DE VISITE 21 ») → annexe incluse dans le document ?
@@ -1235,6 +1508,8 @@ class Analyseur:
                 k = (r.categorie, r.element, r.valeur, coeur)
             if k in uniques:
                 u = uniques[k]
+                if r.statut == TROUVE and u.statut != TROUVE:  # ex. nombre d'ascenseurs compté dans l'inventaire
+                    u.statut, u.valeur, u.remarque = TROUVE, r.valeur, (r.remarque + " " + u.remarque).strip()
                 ref = f"{r.fichier} {r.localisation}" if r.fichier != u.fichier else r.localisation
                 if ref not in u.remarque:
                     u.remarque = (u.remarque + (" | Répété : " if "Répété" not in u.remarque else ", ") + ref).strip(" |")
@@ -1265,10 +1540,6 @@ class Analyseur:
         conflit("date_questions", "Date limite des questions", "ÉLEVÉ", cmp=lambda r: r.donnee[:10],
                 remarque="Peut aussi être la date de publication des réponses : vérifier.")
         conflit("mnt_frequence", "Fréquence des visites d'entretien", "ÉLEVÉ")
-        conflit("duree_desincarceration", "Délai de désincarcération", "ÉLEVÉ",
-                remarque="Peut viser des cas différents (heures ouvrables / nuit) : vérifier.")
-        conflit("duree_delai_intervention", "Délai d'intervention", "MOYEN",
-                remarque="Peut viser des cas différents (panne bloquante / non bloquante) : vérifier.")
         conflit("duree_validite_offre", "Délai de validité de l'offre", "MOYEN")
         conflit("duree_duree_contrat", "Durée du contrat", "MOYEN")
         conflit("nb_ascenseurs", "Nombre d'ascenseurs", "MOYEN",
@@ -1304,6 +1575,11 @@ class Analyseur:
         def ajout(rubrique, triple):
             lignes.append((rubrique, *triple))
 
+        def premier_fin(type_):
+            rs = [r for r in an.resultats if r.cle == "fin" and r.element == type_]
+            ok = [r for r in rs if r.statut == TROUVE] or rs
+            return (ok[0].valeur, ok[0].statut, ok[0].source) if ok else (NON_PRECISE, NON_TROUVE, "")
+
         def premier_de(*cles):
             for c in cles:
                 t = premier(c, joindre=True)
@@ -1317,11 +1593,39 @@ class Analyseur:
               else (NON_PRECISE, NON_TROUVE, ""))
         ajout("Référence", premier("id_ref", joindre=True))
         ajout("Pouvoir adjudicateur / maître d'ouvrage", premier("id_pa"))
-        ajout("Syndic / gestionnaire", premier("id_syndic"))
+        if premier("id_syndic")[1] != NON_TROUVE:
+            ajout("Syndic / gestionnaire", premier("id_syndic"))
         ajout("Procédure", premier("id_procedure", joindre=True))
         ajout("Montant estimé / seuil", premier("montant_estime", joindre=True))
-        ajout("Lieu d'exécution", premier("id_lieu"))
+        lots = [r for r in an.resultats if r.cle == "lot"]
+        if lots or any(r.cle == "nb_lots" for r in an.resultats):
+            nb = premier("nb_lots")
+            ajout("Lots", (" | ".join(f"{r.element} : {r.valeur}" for r in lots[:8]) or f"{nb[0]} lots", TROUVE,
+                           (lots[0].source if lots else nb[2])))
+        if any(r.cle == "montant_max" for r in an.resultats):
+            ajout("Montant maximal", premier("montant_max", joindre=True))
+        lieu = premier("id_lieu")
+        if lieu[1] == NON_TROUVE:  # pas de libellé : adresses de l'inventaire des installations
+            for t in an.tableaux:
+                k = next((i for i, c in enumerate(t["colonnes"]) if re.search(r"adres", norm(c))), None)
+                if t["type"] == "inventaire" and k is not None:
+                    n = len({norm(l[k]).replace(" ", "") for l in t["lignes"] if l[k]})
+                    lieu = (f"{n} adresse(s) différente(s) — voir l'inventaire des installations", TROUVE, t.get("source", ""))
+                    break
+        ajout("Lieu d'exécution", lieu)
         ajout("Nombre d'ascenseurs", premier("nb_ascenseurs", joindre=True))
+        ajout("Marques des installations", premier("marques"))
+        ajout("Bordereau de prix", premier("bordereau", joindre=True))
+        pieces = [r for r in an.resultats if r.cle == "piece"]
+        ajout("Pièces à remettre", (f"{len(pieces)} pièce(s) — dont {sum(1 for r in pieces if r.niveau == 'CRITIQUE')} sous "
+                                    "peine d'irrégularité — voir la checklist" if pieces else NON_PRECISE,
+                                    TROUVE if pieces else NON_TROUVE, pieces[0].source if pieces else ""))
+        sel = [r for r in an.resultats if r.cle == "selection"]
+        if sel:
+            ajout("Critères de sélection", (f"{len(sel)} exigence(s) à prouver — voir onglet Éliminatoire & documents", TROUVE,
+                                            sel[0].source))
+        ajout("Cautionnement", premier_fin("Cautionnement / garantie bancaire"))
+        ajout("Révision des prix", premier_fin("Révision des prix / indexation"))
         fiches = [r for r in an.resultats if r.cle == "appareil"]
         exclus = [r for r in an.resultats if r.cle == "appareil_exclu"]
         if fiches or exclus:

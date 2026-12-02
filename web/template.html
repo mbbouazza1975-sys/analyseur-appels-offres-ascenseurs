@@ -160,6 +160,10 @@ table.liste td.el{width:30%}table.liste td.st{width:110px}table.liste td.so{widt
  a.voir{color:inherit;text-decoration:none}
  td input{border:0;padding:0}
 }
+.scroll{overflow-x:auto;max-width:100%}
+table.tab{font-size:13px;white-space:nowrap}
+table.tab.texte td:first-child{white-space:normal;min-width:16em}
+@media print{.scroll{overflow:visible}table.tab{white-space:normal}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -255,8 +259,14 @@ function texteDepuisItems(items) {
   for (const it of items) {
     if (!("str" in it) || !it.str) continue;
     const y = it.transform[5], x = it.transform[4], h = Math.abs(it.transform[3]) || it.height || 10;
-    if (lastY !== null && Math.abs(y - lastY) > Math.min(h, lastH) * 0.5) out = out.replace(/[ \t]+$/, "") + (Math.abs(y - lastY) > lastH * 1.7 ? "\n\n" : "\n");
-    else if (lastY !== null && out && !/\s$/.test(out) && !/^\s/.test(it.str) && x - lastX > h * 0.15) out += " ";
+    const nouvelleLigne = lastY !== null && Math.abs(y - lastY) > Math.min(h, lastH) * 0.5;
+    if (nouvelleLigne) out = out.replace(/[ \t]+$/, "") + (Math.abs(y - lastY) > lastH * 1.7 ? "\n\n" : "\n");
+    if (!it.str.trim()) { // blanc : un grand blanc sépare deux colonnes (« Libellé      valeur »)
+      if (!nouvelleLigne && out && !/\n$/.test(out)) out = out.replace(/[ \t]+$/, "") + ((it.width || 0) > h * 2 ? "   " : " ");
+      lastY = y; lastH = h; lastX = x + (it.width || 0); continue;
+    }
+    if (!nouvelleLigne && lastY !== null && out && !/\s$/.test(out) && x - lastX > h * 0.15) out += x - lastX > h * 2 ? "   " : " ";
+    else if (!nouvelleLigne && lastY !== null && out && /[^ ] $/.test(out) && x - lastX > h * 2) out += "  "; // écart après un espace
     out += it.str;
     lastY = y; lastH = h; lastX = x + (it.width || 0);
   }
@@ -299,8 +309,12 @@ async function extraire(f) {
       if (!window.XLSX) doc.statut = "NON ANALYSÉ – lecteur Excel non chargé";
       else { const wb = XLSX.read(buf, { type: "array" });
         for (const nom of wb.SheetNames) { const rows = XLSX.utils.sheet_to_json(wb.Sheets[nom], { header: 1, raw: false, blankrows: true, defval: "" });
-          const L = []; rows.forEach((r, i) => { const v = r.map(x => String(x).trim()).filter(Boolean); if (v.length) L.push([i + 1, `L${i + 1} : ${v.join(" | ")}.`]); });
-          blocs(doc, L.map(x => x[1]), 200, (n, d, b) => `feuille « ${nom} »` + (b.length ? ` L${L[d][0]}-${L[d + b.length - 1][0]}` : "")); } }
+          const L = [], C = []; rows.forEach((r, i) => { const cel = r.map(x => String(x).trim()); while (cel.length && !cel[cel.length - 1]) cel.pop();
+            const v = cel.filter(Boolean); if (v.length) { L.push([i + 1, `L${i + 1} : ${v.join(" | ")}.`]); C.push([i + 1, cel]); } });
+          const avant = doc.pages.length;
+          blocs(doc, L.map(x => x[1]), 200, (n, d, b) => `feuille « ${nom} »` + (b.length ? ` L${L[d][0]}-${L[d + b.length - 1][0]}` : ""));
+          doc.pages.slice(avant).forEach((pg, k) => { const b = L.slice(k * 200, k * 200 + 200); // cellules alignées : inventaires, bordereaux
+            pg.tableau = b.length ? C.filter(c => c[0] >= b[0][0] && c[0] <= b[b.length - 1][0]) : null; }); } }
     } else if ([".txt", ".csv", ".md"].includes(ext)) {
       let t; try { t = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch (e) { t = new TextDecoder("windows-1252").decode(buf); }
       const lignes = nettoyer(t).split(/\r?\n/);
@@ -368,8 +382,8 @@ function rendreCouverture() {
     (lg ? `<span>Langue : <b>${H(lg)}</b></span>` : "") + (analyse.dateAnalyse ? `<span>Analyse du ${H(analyse.dateAnalyse)}</span>` : "");
   $("#couv").hidden = false;
 }
-const ONGLETS = () => ["Synthèse", ...CATEGORIES, "Questions", "Recherche"];
-function compte(o) { if (!analyse) return null; if (o === "Questions") return analyse.questions.length; if (CATEGORIES.includes(o)) return analyse.resultats.filter(r => r.categorie === o).length; return null; }
+const ONGLETS = () => ["Synthèse", "Tableaux", ...CATEGORIES, "Questions", "Recherche"];
+function compte(o) { if (!analyse) return null; if (o === "Questions") return analyse.questions.length; if (o === "Tableaux") return (analyse.tableaux || []).length; if (CATEGORIES.includes(o)) return analyse.resultats.filter(r => r.categorie === o).length; return null; }
 function rendreOnglets() {
   $("#onglets").innerHTML = ONGLETS().map(o => { const n = compte(o);
     return `<button role="tab" aria-selected="${o === onglet}" class="${n === 0 ? "zero" : ""}" data-o="${H(o)}">${H(o)}${n === null ? "" : `<span class="pas">${n}</span>`}</button>`; }).join("");
@@ -395,7 +409,10 @@ const CARTES = [
   ["Procédure", ["Procédure"]],
   ["Critères d'attribution", ["Critères d'attribution"]],
   ["Nombre d'ascenseurs", ["Nombre d'ascenseurs", "Appareils décrits"]],
-  ["Montant estimé", ["Montant estimé"]],
+  ["Montant estimé / maximum", ["Montant maximal", "Montant estimé"]],
+  ["Lots", ["Lots"], "large"],
+  ["Pièces à remettre", ["Pièces à remettre", "Critères de sélection"]],
+  ["Installations", ["Marques des installations", "Bordereau de prix"]],
 ];
 function lienSource(src, val, court) {
   if (!src) return "";
@@ -440,6 +457,12 @@ function rendre() {
   const f = norm($("#filtre").value.trim()), imp = $("#imp").checked;
   if (onglet === "Synthèse") {
     P.innerHTML = rendreFiche(f);
+  } else if (onglet === "Tableaux") {
+    const T = (analyse.tableaux || []).map(t => ({ ...t, lignes: t.lignes.filter(l => !f || norm(l.join(" ")).includes(f)) }));
+    P.innerHTML = T.length ? `<p class="small">Tableaux reconstitués par le programme : checklist de l'offre, critères de sélection, inventaire des installations et bordereau de prix lus dans les fichiers Excel. Exportés aussi dans le rapport Excel.</p>` +
+      T.map(t => `<h2>${H(t.titre)} <span class="pas">${t.lignes.length}</span></h2>${t.source ? `<p class="small">Source : ${H(t.source)}</p>` : ""}<div class="scroll"><table class="tab ${["checklist", "selection"].includes(t.type) ? "texte" : ""}"><thead><tr>${t.colonnes.map(c => `<th>${H(c)}</th>`).join("")}</tr></thead><tbody>` +
+        t.lignes.map(l => `<tr>${l.map(c => `<td>${/^OBLIGATOIRE/.test(c) ? `<span class="tag n-CRITIQUE">${H(c)}</span>` : H(c)}</td>`).join("")}</tr>`).join("") + "</tbody></table></div>").join("")
+      : `<p class="vide">Aucun tableau reconstitué (pas de liste de pièces ni de tableur d'inventaire ou de prix dans ces documents).</p>`;
   } else if (onglet === "Questions") {
     const qs = analyse.questions.filter(q => (!f || norm(Object.values(q).join(" ")).includes(f)) && (!imp || ["CRITIQUE", "ÉLEVÉ"].includes(q.priorite)));
     P.innerHTML = `<table class="stack"><thead><tr><th>Priorité</th><th>Question proposée</th><th>Raison</th><th>Source</th><th>Risque sans réponse</th></tr></thead><tbody>` +
@@ -539,6 +562,7 @@ function excel() {
     ["ALERTES"], ...analyse.alertes.map(a => [a[0], a[1]]), [], ["Rubrique", "Valeur", "Statut", "Source"], ...analyse.synthese], [34, 80, 16, 40]);
   for (const c of CATEGORIES) add(c.replace("&", "et").replace("/", "-"), [["Élément", "Valeur", "Statut", "Niveau", "Fichier", "Page / bloc", "Extrait original", "Remarque", "Ma note"],
     ...analyse.resultats.filter(r => r.categorie === c).map(r => [r.element, r.valeur, r.statut, r.niveau, r.fichier, r.localisation, r.extrait, r.remarque, r.note])], [32, 45, 14, 11, 28, 14, 90, 40, 30]);
+  (analyse.tableaux || []).forEach((t, i) => add(`T${i + 1} ${t.titre}`.replace(/[\/?*\[\]:]/g, "-"), [[t.titre], t.source ? [`Source : ${t.source}`] : [], t.colonnes, ...t.lignes], t.colonnes.map(() => 22)));
   add("Questions au client", [["Priorité", "Question proposée", "Raison", "Source", "Risque sans réponse"], ...analyse.questions.map(q => [q.priorite, q.question, q.raison, q.source, q.risque])], [11, 80, 40, 35, 40]);
   add("E-mail questions", emailQuestions(analyse).split("\n").map(l => [l]), [140]);
   const d = new Date(), nom = `Analyse_AO_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.xlsx`;
